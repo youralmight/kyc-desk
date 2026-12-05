@@ -72,7 +72,7 @@ the document (send a new one) or the account (change the account data).
 | `EXPIRED` | Expiry date is after today | the expiry date read | document | Support, assistant |
 | `NAME_MISMATCH` | The legal name on the document matches the account name, under the name rules below | both names, side by side | account (the document is the authority on a legal name) | Support, assistant |
 | `DOB_MISMATCH` | Date of birth on the document equals the account's | both dates | account, after confirming with the customer which is right | Support, assistant |
-| `SUSPECTED_TAMPERING` | No sign of editing: mismatched fonts, a photo of a screen, a document that changed between submissions, a name changed to fit a document that does not look like the customer's | what looked wrong | — | Reviewer only; the assistant hands off and says nothing about it to the customer |
+| `SUSPECTED_TAMPERING` | No sign of editing: mismatched fonts, a photo of a screen, a document that changed between submissions, a name changed to fit a document that does not look like the customer's | what looked wrong | — | Reviewer only; the assistant hands off silently, without the usual hand-off sentence |
 
 A failure that fits none of these codes is unknown: hand off. Once staff have handled it, they
 decide whether it becomes a new code here, with its check, evidence, side and wording.
@@ -92,6 +92,13 @@ Anything else is a mismatch, including:
   name everywhere for years. Tell them plainly that the account must carry the legal name as on
   the document, and that this, not the document, is what failed.
 - Initials, nicknames, a missing middle name, a married vs maiden surname.
+
+### What the customer is told
+
+Reasons the customer can fix (`UNREADABLE`, `NOT_ACCEPTED_TYPE`, `EXPIRED`, `NAME_MISMATCH`,
+`DOB_MISMATCH`) are always told, completely. Fraud signals (`SUSPECTED_TAMPERING` and anything a
+reviewer marks as fraud) are never told, not even that a check exists: telling them teaches
+fraudsters what to avoid.
 
 ### Customer wording
 
@@ -165,10 +172,16 @@ Any of these makes the case owner a person (the hand-off queue), and the assista
 - The customer disputes a decision or a reason.
 - The customer confirms a change to their account data (Support makes it).
 
-A person decides, replies, and either keeps the conversation or hands it back. If the situation
-will recur, they add it to this file as a known pattern; that is how the unknown shrinks.
+On hand-off the assistant tells the customer one fixed sentence, "I've passed this to a
+colleague; they'll reply here.", so nobody is left talking to a wall. The one exception is
+`SUSPECTED_TAMPERING`, where it says nothing. A person decides, replies, and either keeps the
+conversation or hands it back. If the situation will recur, they add it to the playbook as a
+known pattern; that is how the unknown shrinks.
 
 ## Known patterns
+
+These are the starting rows of the playbook. The playbook itself lives in the desk, where staff
+add rows after handling a hand-off; the gate and the assistant read the current playbook.
 
 | Pattern | What it looks like | What to do |
 |---|---|---|
@@ -179,4 +192,6 @@ will recur, they add it to this file as a known pattern; that is how the unknown
 | "Where is my verification?" | status question | Answer from the case state; give no time promise for review |
 | New document while in review | image arrives in `ready_for_review` | Treat as a new submission: back to `checking` |
 | Not a document | selfie, screenshot, random photo | `NOT_ACCEPTED_TYPE` |
+| "How long does review take?" | timing question before or during review | Reviews are usually done within one business day; no promise for a specific case |
+| PR card or other non-listed ID | "Can I use my PR card / student card / bank card?" | Not accepted; list the accepted types. (Added by Sam during testing.) |
 | Anything else | — | Hand off |

@@ -39,6 +39,7 @@ and a person can pick up any case at any step because everything the assistant k
 | `outbox` | message_id, attempts, next_attempt_at, last_error |
 | `audit` | at, actor, role, action, case_id, args (JSON), before, after |
 | `users` | name, role (`support`/`reviewer`/`assistant`), password or token |
+| `playbook` | id, pattern, looks_like, what_to_do, added_by, added_at — seeded from KNOWLEDGE.md's known patterns |
 
 Seed data: account "Justice Zhang", DOB 1990-01-01, handles = the user's Apple ID email and the
 email address they will write from; a few other accounts with open cases so the queue is not
@@ -61,7 +62,8 @@ change and an `audit` row in one transaction, and returns the new case.
 | `request_fix(case)` | support, reviewer, assistant | case is `awaiting_fix`; sends one message built from the failing checks and the wording rules |
 | `change_account_name(case, new_name)` | support, reviewer | the customer confirmed it in the conversation; sets `name_changed_during_case`, reruns checks |
 | `take_over(case)` / `hand_back(case)` | support, reviewer | owner ← caller / owner ← `assistant` |
-| `hand_off(case, reason)` | assistant | owner ← unassigned staff queue, with the reason as a note; assistant goes silent |
+| `add_pattern(pattern, looks_like, what_to_do)` | support, reviewer | a new playbook row; the gate and the assistant read it from their next message on |
+| `hand_off(case, reason)` | assistant | owner ← unassigned staff queue, with the reason as a note; sends the hand-off sentence (not for suspected tampering); assistant goes silent |
 | `approve(case)` / `reject(case, reason)` / `send_back(case, reason)` | reviewer | case is `ready_for_review`; approve sets the account `verified`; the outcome message is sent |
 
 The checks are deterministic code (dates compared, names normalised per KNOWLEDGE.md). The
@@ -75,7 +77,10 @@ case, and then, if the assistant owns the case, offered to the assistant.
 
 - **iMessage via Keiki** (external harness, push mode, signing secret). desk receives the push,
   answers 202 at once, and keeps the Keiki turn open while a reply is being produced, up to
-  Keiki's 10-minute limit; arrivals during the turn are appended. Attachments are downloaded
+  Keiki's 10-minute limit. While the turn is open desk re-sends the typing indicator every
+  30 s (Keiki's lapses after about a minute, which looks like nobody is there). Arrivals during
+  the turn are appended to the case and reported as consumed on `complete`; an arrival not
+  reported comes back later as a new turn. Attachments are downloaded
   from the signed URL immediately (it expires in 15 minutes) into `volumes/desk/files/`.
 - **Email via mail2**: desk polls `kyc-demo@justicezhang.com` over JMAP (`EmailQuery` for new
   mail in Inbox every 10 s; image attachments downloaded as blobs) and replies with
@@ -106,16 +111,20 @@ Plain server-rendered pages with HTTP basic auth per user; no frontend build.
     never sees it; the thread shows it to staff as an internal event ("rita approved").
     `/approve` from a support user is refused like the button would be.
 - **Audit** tab on each case: the `audit` rows.
+- **Playbook**: the known patterns, who added each and when, and a form to add one (also from a
+  handed-off case: "add as pattern").
 
 ## Assistant (step 4)
 
 Runs per inbound message, only for cases it owns.
 
-1. **Gate.** A separate model call with no tools. Input: the pipeline steps and known patterns
-   from KNOWLEDGE.md, the case's current state, and the new message quoted as data. Output:
-   `in` or `out`. `out` → `hand_off(case, "off pipeline")`, nothing is said to the customer.
+1. **Gate.** A separate model call with no tools. Input: the pipeline steps and the current
+   playbook rows, the case's current state, and the new message quoted as data. Output:
+   `in` or `out`. `out` → `hand_off(case, "off pipeline")`, which tells the customer "I've
+   passed this to a colleague; they'll reply here."
 2. **Sender check** in code: the message's handle belongs to the case's account, else hand off.
-3. **Work.** The eve agent with instructions = the assistant's part of KNOWLEDGE.md, and tools
+3. **Work.** The eve agent with instructions = the assistant's part of KNOWLEDGE.md plus the
+   current playbook rows, and tools
    = desk actions it may call (`send_message`, `request_document`, `record_fields`,
    `run_checks`, `request_fix`, `hand_off`, plus a read-only
    `get_case`). For an image it uses a vision model to read the fields, calls `record_fields`,
