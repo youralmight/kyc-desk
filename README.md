@@ -118,3 +118,13 @@ cards. They carry the author's real name and photo; every number on them is a pl
 The policy follows Coinbase's public help pages for customers in Canada (accepted IDs, photo
 requirements, name matching, review time); see the note at the top of [POLICY.md](POLICY.md). This
 project is not affiliated with Coinbase.
+
+## Team & Contact
+
+**Dylan Li — AI Engineer**
+
+Contributions: human-governed behavior learning, agent observability, and fault-injection test development.
+
+[LinkedIn](https://www.linkedin.com/in/li-dylan-5a2a58391/)
+
+<a href="https://www.linkedin.com/in/li-dylan-5a2a58391/"><img src="docs/dylan-linkedin-qr.svg" width="140" height="140" alt="Scan to connect with Dylan Li on LinkedIn"></a>
