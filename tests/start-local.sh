@@ -19,5 +19,5 @@ DATA_DIR=$RUN/data/desk PORT=20040 ASSISTANT_URL=http://127.0.0.1:20042/eve/v1 D
   nohup node src/server.ts > "$RUN/logs/desk.log" 2>&1 &
 echo $! > "$RUN/desk.pid"
 docker run -d --name kyc-assistant-local --network host -e PORT=20042 -e ASSISTANT_TOKEN=asst -e DESK_URL=http://127.0.0.1:20040 \
-  -e KYC_URL=http://127.0.0.1:20041/kyc -e OPENROUTER_API_KEY kyc-assistant:latest >/dev/null
+  -e KYC_URL=http://127.0.0.1:20041/kyc -e OPENROUTER_API_KEY "${ASSISTANT_IMAGE:-kyc-assistant:latest}" >/dev/null
 sleep 4; mkdir -p "$RUN/data/desk/files"; cp "$S"/demo-cards/*.png "$S"/tests/*.png "$RUN/data/desk/files/"
