@@ -123,21 +123,16 @@ async function agentPath(from: From, conv: Conversation, c: Case | null, b: Bind
         startedAt.set(d.callId, Date.now());
         log("call", name, JSON.stringify(d.input ?? {}));
         if (++calls > MAX_TOOL_CALLS) stop = "step limit";
-        // Staff-only trace: do not record tool arguments or customer data here.
-        if (!stop) await step(b.conversationId, `tool trace: ${name} called`);
       } else if (ev.type === "call.settled") {
         const name = names.get(d.callId) ?? "?";
-        log("call settled", name, d.outcome, d.error ? JSON.stringify(d.error).slice(0, 300) : "");
-        if (d.outcome !== "completed") stop = `tool ${name} ${d.outcome}: ${String(d.error?.message ?? "").slice(0, 150)}`;
+        // The tools post their own result lines; a failure reaches the timeline as the watchdog line.
+        const start = startedAt.get(d.callId);
+        const elapsed = start === undefined ? "" : ` after ${Date.now() - start} ms`;
+        startedAt.delete(d.callId);
+        log("call settled", name, d.outcome + elapsed, d.error ? JSON.stringify(d.error).slice(0, 300) : "");
+        if (d.outcome !== "completed") stop = `tool ${name} ${d.outcome}${elapsed}: ${String(d.error?.message ?? "").slice(0, 150)}`;
         else if (name === "hand_off") handedOff = true;
         else if (REPLYING_TOOLS.has(name)) replied = true;
-        const start = startedAt.get(d.callId);
-        const elapsed = start === undefined ? "" : ` · ${Date.now() - start} ms`;
-        startedAt.delete(d.callId);
-        // A completed tool call is not necessarily a successful business outcome.
-        const outcome = d.outcome === "completed" ? "completed" : "not completed";
-        if (!stop) await step(b.conversationId, `tool trace: ${name} ${outcome}${elapsed}`);
-        else log("tool trace", name, outcome, elapsed);
       } else if (ev.type === "usage.recorded") {
         outputTokens += Number(d.outputTokens ?? d.usage?.outputTokens ?? 0);
         if (outputTokens > MAX_OUTPUT_TOKENS) stop = "token budget";
