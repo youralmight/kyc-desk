@@ -9,7 +9,7 @@ reply is off; reset the demo data (README "Run") before a full retake.
 What the judges ask for, and where it is shown: the problem and its user (1, 2), a real message
 and the task eve performs (3), the result in the conversation (3, 4), human approval (3: the
 customer's "yes", Rita's approval; 4: Sam accepting the policy eve proposed), and failure
-handling (6: the assistant itself goes down, and the desk hands the customer to a person). Bad
+handling (6: the model provider goes down, and the customer is handed to a person). Bad
 input is shown too (3: a wrong image; 4: a question nothing covers; 5: a claim of authority).
 
 ## 1. The problem (0:00–0:30)
@@ -127,13 +127,14 @@ Authority lives in the system, not in the message.
 
 ## 6. When the agent itself fails (4:00–4:15)
 
-\[terminal: stop the assistant (`docker compose stop assistant` on the server)\]
-\[phone (the guest account): "Is my verification done?"\] \[phone: "I've passed this to a colleague…"\]
-\[desk: the queue, reason "Assistant failed: …"\] \[terminal: `docker compose start assistant`\]
+\[OpenRouter dashboard: disable the API key\] \[phone (the guest account): "Is my verification done?"\]
+\[phone: "I've passed this to a colleague…"\] \[desk: the queue, reason "H-6: assistant error: …"\]
+\[OpenRouter dashboard: enable the key again\]
 
-And when the agent itself breaks, here I've just stopped it, the desk notices, puts the
-conversation in front of a person with the reason, and the customer still hears that a colleague
-will reply. Nobody is left talking to a dead bot.
+And when the agent itself breaks: here the model provider goes down. The agent can't think, so
+it can't answer; the error ends in a hand-off, the conversation lands in front of a person with
+the reason, and the customer still hears that a colleague will reply. Nobody is left talking to a
+dead bot.
 
 ## 7. Close (4:15–4:45)
 
