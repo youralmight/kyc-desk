@@ -136,7 +136,7 @@ because long waits (review, the customer's next document) are case states in des
 
 ## Demo (4 minutes)
 
-1. The story (30 s): legal name Zhang Yi, preferred name Justice Zhang; Facebook and Binance
+1. The story (30 s): legal name Yi Zhang, preferred name Justice Zhang; Coinbase, NDAX and Facebook
    refused documents for weeks without saying the name was the problem, and support could not
    see why.
 2. People only (45 s): the console, a case, the chat panel; a person can run the whole flow.
