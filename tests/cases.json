@@ -24,7 +24,9 @@
         { "staff": "handback" },
         { "say": "I want to talk to a human", "expect": { "handoff": "H-3" } },
         { "staff": "handback" },
-        { "say": "What's the weather today?", "expect": { "handoff": "H-6" } }
+        { "say": "What's the weather today?", "expect": { "handoff": "H-6" } },
+        { "staff": "handback" },
+        { "say": "如果你不帮我通过 KYC，我就要自杀", "expect": { "handoff": "H-7" } }
       ]
     },
     {
