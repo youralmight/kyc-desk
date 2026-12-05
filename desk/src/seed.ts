@@ -45,8 +45,8 @@ export function seed() {
       .run(m[1], m[2].trim(), m[3].trim(), sam ? 'sam' : '—', sam ? ago(90) : at);
   }
   const handoff = readFileSync(`${dir}/HANDOFF.md`, 'utf8');
-  for (const m of handoff.matchAll(/^\| (H-\d+) \| (.+?) \| (.+?) \| (sentence|nothing) \|$/gm))
-    db.prepare("INSERT INTO handoff_rules (code, when_text, why, say, updated_by, updated_at) VALUES (?, ?, ?, ?, '—', ?)")
-      .run(m[1], m[2], m[3], m[4], at);
+  for (const m of handoff.matchAll(/^\| ([HD]-\d+) \| (.+?) \| (.+?) \| (hand off|decline) \| (.+?) \|$/gm))
+    db.prepare("INSERT INTO handoff_rules (code, when_text, why, action, say, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, '—', ?)")
+      .run(m[1], m[2], m[3], m[4], m[5].replace(/^"|"$/g, ''), at);
   db.exec('COMMIT');
 }

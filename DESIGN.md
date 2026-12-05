@@ -60,7 +60,7 @@ desk, `volumes/desk/desk.db`:
 | `messages` | id, conversation_id, kind (`in`/`out`/`note`/`event`), channel, address, external_id (dedupes Keiki redeliveries and mail polls), author, text, attachment, delivery_state, created_at |
 | `outbox` | message_id, attempts, next_attempt_at, last_error |
 | `policy` | code (`P-DOC-1`), system, title, body, updated_by, updated_at — seeded from POLICY.md |
-| `handoff_rules` | code (`H-4`), when_text, why, say (`sentence`/`nothing`), updated_by, updated_at — seeded from HANDOFF.md |
+| `handoff_rules` | code (`H-7`, `D-1`), when_text, why, action (`hand off`/`decline`), say (`sentence`/`nothing`, or a decline's fixed reply), updated_by, updated_at — seeded from HANDOFF.md |
 
 desk keeps no copy of account data: the name and status it shows come from the summary call, so
 a rename in kyc shows at once. Seed data: account "Justice Zhang", DOB 1990-01-01, with the
@@ -191,14 +191,18 @@ output side admits only what policy or the case supports.
 1. **Sender check** in code: the conversation has an account (its handle is a known contact),
    else hand off. The tools are bound to that account in code; the model never names one.
 2. **Input check**, for any text (also text sent with an image): a model call with no tools.
-   Input as data: H-1 to H-5, the case state, the last 5 messages ("yes" means nothing alone),
-   the new message. Output `none` or `H-n` → `hand_off(conversation, "H-n: <why>")`; the
-   customer gets the hand-off sentence, except for H-5.
-3. **Image path, in code.** An image on an open case (or with no case yet) is a document
-   submission: open a case if none is open, `read_document`, `run_checks`, then
-   `SUSPECTED_TAMPERING` → silent hand-off, `awaiting_fix` → `request_fix`, `ready_for_review` →
-   "with a reviewer now"; any other result → hand off. An image after the case was approved or
-   rejected → hand off (a closed case is never reopened).
+   Input as data: every rule in HANDOFF.md except H-6, the case state, the last 5 messages
+   ("yes" means nothing alone), the new message. Output `none` or a code; H-7 wins, then any
+   other hand-off rule, then a decline rule. A hand-off rule → `hand_off(conversation, "H-n: <why>")`
+   (the hand-off sentence, nothing for H-5). A decline rule (D-1 claims of who the sender is,
+   D-2 instructions to the assistant) → desk sends the rule's fixed reply and the assistant keeps
+   the conversation: a known request that gets nothing needs no person.
+3. **Document images, run by eve.** An image after the case was approved or rejected → hand off
+   (a closed case is never reopened). Otherwise the worker gets it and uses `read_document`
+   (bound in code to the message; opens a case if none is open) and `run_checks` (hands off
+   suspected tampering or an unknown code itself, so the model never sees a fraud signal), then
+   `request_fix`, a "with a reviewer now" reply, or a hand-off. The checks and the fix wording stay
+   in kyc's code.
 4. **Worker**, for text. A fresh eve session per call (the conversation lives in desk),
    instructions = the assistant's part of KNOWLEDGE.md, the policy sections and the hand-off list;
    tools = `get_case`, `request_document` (opens a case if none is open), `request_fix`,

@@ -207,7 +207,7 @@ app.post('/c/:id/resend/:mid', form((c) => {
 
 const sections = () => db.prepare('SELECT * FROM policy ORDER BY rowid').all() as Section[];
 const handoffRules = () => (db.prepare('SELECT * FROM handoff_rules').all() as HandoffRule[])
-  .sort((a, b) => Number(a.code.slice(2)) - Number(b.code.slice(2)));
+  .sort((a, b) => a.code[0].localeCompare(b.code[0]) * -1 || Number(a.code.slice(2)) - Number(b.code.slice(2)));
 const policy = (c: Context<Env>, error?: string) =>
   c.html(policyPage(c.get('actor').name, state(), sections(), handoffRules(), systems.map((s) => s.name), error));
 
@@ -228,7 +228,10 @@ app.get('/policy', (c) => policy(c));
 app.post('/policy/section', policyForm((actor, b) =>
   savePolicySection(actor, { code: b.code.trim(), system: b.system, title: b.title ?? '', body: b.body ?? '' })));
 app.post('/policy/handoff', policyForm((actor, b) =>
-  saveHandoffRule(actor, { code: b.code.trim(), when_text: b.when_text ?? '', why: b.why ?? '', say: b.say })));
+  saveHandoffRule(actor, {
+    code: b.code.trim(), when_text: b.when_text ?? '', why: b.why ?? '', action: b.action,
+    say: b.action === 'decline' ? b.decline_text ?? '' : b.say,
+  })));
 
 startDelivery();
 startEmail();

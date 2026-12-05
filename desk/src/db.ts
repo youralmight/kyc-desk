@@ -42,9 +42,15 @@ CREATE TABLE IF NOT EXISTS policy (
   code TEXT PRIMARY KEY, system TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
   updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS handoff_rules (
-  code TEXT PRIMARY KEY, when_text TEXT NOT NULL, why TEXT NOT NULL, say TEXT NOT NULL,
+  code TEXT PRIMARY KEY, when_text TEXT NOT NULL, why TEXT NOT NULL,
+  action TEXT NOT NULL DEFAULT 'hand off',  -- 'hand off' or 'decline'
+  say TEXT NOT NULL,                        -- hand off: 'sentence' or 'nothing'; decline: the reply itself
   updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
 `);
+
+// Databases made before decline rules existed get the column.
+if (!(db.prepare("SELECT 1 FROM pragma_table_info('handoff_rules') WHERE name = 'action'").get()))
+  db.exec("ALTER TABLE handoff_rules ADD COLUMN action TEXT NOT NULL DEFAULT 'hand off'");
 
 // 'inbound' (conversationId, messageId) after an inbound message is stored;
 // 'outbox' () after an outbound message is queued.

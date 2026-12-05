@@ -216,14 +216,16 @@ export function savePolicySection(actor: Actor, p: { code: string; system: strin
     .run(p.code, p.system, p.title.trim(), p.body.trim(), actor.name, now());
 }
 
-export function saveHandoffRule(actor: Actor, r: { code: string; when_text: string; why: string; say: string }) {
-  if (!/^H-\d+$/.test(r.code)) throw new ActionError(400, 'a hand-off code looks like H-7');
+export function saveHandoffRule(actor: Actor, r: { code: string; when_text: string; why: string; action: string; say: string }) {
+  if (!/^[HD]-\d+$/.test(r.code)) throw new ActionError(400, 'a rule code looks like H-8 (hand off) or D-3 (decline)');
   if (!r.when_text.trim() || !r.why.trim()) throw new ActionError(400, 'when and why are required');
-  if (r.say !== 'sentence' && r.say !== 'nothing') throw new ActionError(400, "say is 'sentence' or 'nothing'");
-  db.prepare(`INSERT INTO handoff_rules (code, when_text, why, say, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-    ON CONFLICT (code) DO UPDATE SET when_text = excluded.when_text, why = excluded.why, say = excluded.say,
-    updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
-    .run(r.code, r.when_text.trim(), r.why.trim(), r.say, actor.name, now());
+  if (r.action === 'hand off' ? r.say !== 'sentence' && r.say !== 'nothing' : r.action !== 'decline' || !r.say.trim())
+    throw new ActionError(400, "a hand-off says 'sentence' or 'nothing'; a decline needs the reply text");
+  if ((r.action === 'decline') !== r.code.startsWith('D-')) throw new ActionError(400, 'D- codes decline, H- codes hand off');
+  db.prepare(`INSERT INTO handoff_rules (code, when_text, why, action, say, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (code) DO UPDATE SET when_text = excluded.when_text, why = excluded.why, action = excluded.action,
+    say = excluded.say, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
+    .run(r.code, r.when_text.trim(), r.why.trim(), r.action, r.say.trim(), actor.name, now());
 }
 
 // Test only: a known contact who sends RESET_PHRASE gets their account, cases and conversation back to the

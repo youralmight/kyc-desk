@@ -19,9 +19,9 @@ export function policyText(sections: PolicySection[]): string {
 export function handoffText(rules: HandoffRule[], only?: (code: string) => boolean): string {
   const cell = (t: string) => t.replace(/\|/g, "/").replace(/\n/g, " ");
   return [
-    "| Code | When | Why a person |",
-    "|---|---|---|",
-    ...rules.filter((r) => !only || only(r.code)).map((r) => `| ${r.code} | ${cell(r.when_text)} | ${cell(r.why)} |`),
+    "| Code | When | Why | Then |",
+    "|---|---|---|---|",
+    ...rules.filter((r) => !only || only(r.code)).map((r) => `| ${r.code} | ${cell(r.when_text)} | ${cell(r.why)} | ${r.action} |`),
   ].join("\n");
 }
 
@@ -33,7 +33,7 @@ export function agentKnowledge(policy: Policy): string {
     "## Policy: the only facts you may state (cite their codes)",
     policyText(policy.sections),
     "## Hand-off rules (call hand_off with the code)",
-    handoffText(policy.handoffs),
+    handoffText(policy.handoffs, (code) => code.startsWith("H-")),
   ].join("\n\n");
 }
 

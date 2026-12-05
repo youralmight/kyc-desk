@@ -22,7 +22,8 @@ export type Conversation = {
   messages: { id: number; kind: "in" | "out" | "note" | "event"; author: string; text: string; has_attachment: boolean; created_at: string }[];
 };
 export type PolicySection = { code: string; title: string; body: string; system: string; updated_by: string; updated_at: string };
-export type HandoffRule = { code: string; when_text: string; why: string; say: "sentence" | "nothing" };
+// action "hand off": say is "sentence" or "nothing"; action "decline": say is the fixed reply.
+export type HandoffRule = { code: string; when_text: string; why: string; action: "hand off" | "decline"; say: string };
 export type Policy = { sections: PolicySection[]; handoffs: HandoffRule[] };
 
 export class ApiError extends Error {

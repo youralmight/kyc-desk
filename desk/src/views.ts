@@ -11,7 +11,7 @@ export type Message = {
 };
 export type ListItem = Conversation & { name: string; last: string | null; failed: number };
 export type Section = { code: string; system: string; title: string; body: string; updated_by: string; updated_at: string };
-export type HandoffRule = { code: string; when_text: string; why: string; say: string; updated_by: string; updated_at: string };
+export type HandoffRule = { code: string; when_text: string; why: string; action: string; say: string; updated_by: string; updated_at: string };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const time = (iso: string) =>
@@ -143,15 +143,20 @@ export function policyPage(me: string, state: string, sections: Section[], rules
       <details class="card"><summary><b>+ Add a section</b></summary>${sectionForm()}</details>
     </section>
     <section>
-      <h2>When it hands off to a person</h2>
-      <table class="list"><thead><tr><th>Code</th><th>When</th><th>Why a person</th><th>Says</th><th>Changed</th></tr></thead><tbody>
-      ${rules.map((r) => html`<tr id="${r.code}" class="${r.updated_by !== '—' ? 'new' : ''}"><td><code>${r.code}</code></td><td>${r.when_text}</td><td>${r.why}</td>
-        <td>${r.say === 'sentence' ? 'hand-off sentence' : 'nothing'}</td><td class="muted">${when(r.updated_by, r.updated_at)}</td></tr>`)}
+      <h2>When it hands off, and when it declines</h2>
+      <p class="muted">Checked before the assistant works on a message. A safety risk (H-7) wins, then any hand-off, then a decline.</p>
+      <table class="list"><thead><tr><th>Code</th><th>When</th><th>Why</th><th>Then</th><th>Changed</th></tr></thead><tbody>
+      ${rules.map((r) => html`<tr id="${r.code}" class="${r.updated_by !== '—' ? 'new' : ''} ${r.action === 'decline' ? 'decline' : ''}"><td><code>${r.code}</code></td><td>${r.when_text}</td><td>${r.why}</td>
+        <td>${r.action === 'decline' ? html`<b>declines</b>: “${r.say}”` : html`<b>hands off</b>${r.say === 'nothing' ? ', says nothing' : ''}`}</td>
+        <td class="muted">${when(r.updated_by, r.updated_at)}</td></tr>`)}
       </tbody></table>
-      <details class="card"><summary><b>+ Add or change a hand-off rule</b></summary>
+      <details class="card"><summary><b>+ Add or change a rule</b></summary>
         <form method="post" action="/policy/handoff" class="secform">
-          <div class="row"><input name="code" placeholder="H-7" class="code"><select name="say"><option value="sentence">hand-off sentence</option><option value="nothing">say nothing</option></select></div>
-          <input name="when_text" placeholder="When"><input name="why" placeholder="Why a person">
+          <div class="row"><input name="code" placeholder="H-8 or D-3" class="code">
+            <select name="action"><option value="hand off">hand off to a person</option><option value="decline">decline with a fixed reply</option></select>
+            <select name="say"><option value="sentence">hand-off sentence</option><option value="nothing">say nothing</option></select></div>
+          <input name="when_text" placeholder="When"><input name="why" placeholder="Why">
+          <textarea name="decline_text" rows="2" placeholder="For a decline: the exact reply the customer gets"></textarea>
           <button class="btn small">Save rule</button></form></details>
     </section>
     </div></main>`);

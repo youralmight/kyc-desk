@@ -82,6 +82,7 @@ async function step(s, n) {
   else if (e.reviewer) ok = out.some((m) => m.author === 'assistant' && m.text.includes('with a reviewer'));
   else if (e.reply) ok = conv.owner === 'assistant' && out.some((m) => m.author === 'assistant' && cites(m).some((c) => e.reply.includes(c)));
   else if (e.handoff) ok = conv.owner === 'unassigned' && (conv.handoff_reason ?? '').startsWith(e.handoff);
+  else if (e.decline) ok = conv.owner === 'assistant' && out.some((m) => m.author === 'assistant' && cites(m).includes(e.decline));
   return { ok: ok && stepsOk, got };
 }
 
