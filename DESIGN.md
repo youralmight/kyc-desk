@@ -15,7 +15,7 @@ a conversation desk, where customers are talked to. The assistant has no app of 
   reaches the customer only through desk's notify API (fix requests, outcomes).
 - **desk**: the conversation desk, generic: it knows nothing about verification. Conversations
   per customer, the channels (iMessage through Keiki, email through mail2), delivery with retry,
-  conversation ownership, the hand-off queue, internal notes, the playbook. A second business
+  conversation ownership, the hand-off queue, internal notes, the policy the assistant works by. A second business
   system (account appeals, say) would connect to the same desk without changing it.
 - **assistant**: the eve app, one more operator in both. In kyc it is a user with role
   `assistant` and calls kyc's action API like anyone; in desk it owns conversations, reads them
@@ -32,7 +32,7 @@ email ── mail2 (JMAP, kyc-demo@) ────┴─> desk ──────
 Each app works without the assistant, and desk works without kyc: switched off, they are a
 plain back office and a plain support inbox. Everything the assistant knew is in kyc and desk, so
 a person can pick up any conversation at any step. The agent-in-the-loop parts live in desk's
-pages (owner "assistant", the hand-off reason, the playbook) and in kyc's role table; there is no
+pages (owner "assistant", the hand-off reason, the Policy page) and in kyc's role table; there is no
 separate AI admin page.
 
 desk knows connected business systems only from configuration: a name, a base URL and a service
@@ -59,7 +59,8 @@ desk, `volumes/desk/desk.db`:
 | `conversations` | id, account_id (or the unknown handle), owner (`assistant`, a staff user, or unassigned), handoff_reason, updated |
 | `messages` | id, conversation_id, kind (`in`/`out`/`note`/`event`), channel, address, external_id (dedupes Keiki redeliveries and mail polls), author, text, attachment, delivery_state, created_at |
 | `outbox` | message_id, attempts, next_attempt_at, last_error |
-| `playbook` | id, system (`kyc`, ...), pattern, looks_like, what_to_do, added_by, added_at — seeded from KNOWLEDGE.md's known patterns |
+| `policy` | code (`P-DOC-1`), system, title, body, updated_by, updated_at — seeded from POLICY.md |
+| `handoff_rules` | code (`H-4`), when_text, why, say (`sentence`/`nothing`), updated_by, updated_at — seeded from HANDOFF.md |
 
 desk keeps no copy of account data: the name and status it shows come from the summary call, so
 a rename in kyc shows at once. Seed data: account "Justice Zhang", DOB 1990-01-01, with the
@@ -103,7 +104,7 @@ desk:
 | `take_over(conversation)` / `hand_back(conversation)` | staff | owner ← caller / owner ← `assistant`; hand-back wakes the assistant |
 | `hand_off(conversation, reason)` | assistant, desk | owner ← unassigned, reason shown in the queue and as a note; sends the hand-off sentence (not for suspected tampering); desk calls it itself when the assistant is down or failing |
 | `notify(account, text)` | service | from a business system; see above |
-| `add_pattern(system, pattern, looks_like, what_to_do)` | staff | a new playbook row; the gate and the assistant read it from their next message on |
+| `save_policy_section(code, system, title, body)` / `save_handoff_rule(code, when, why, say)` | staff | add or change in place; the assistant and the watcher read them from their next message on |
 
 The checks are deterministic code (dates compared, names normalised per KNOWLEDGE.md). The
 model only reads images and, in free replies, writes wording.
@@ -163,8 +164,8 @@ desk (`/`):
 - **Side panel**: the contact (handles, channel), the owner with Take over / Hand back, the
   hand-off reason, and one card per connected system from its summary call (for kyc: account
   name, status, case state, "Open in KYC").
-- **Playbook**: the known patterns per system, who added each and when, a form to add one, and
-  "Add as pattern" on a handed-off conversation.
+- **Policy**: the policy sections (code, title, text, who changed it last) with in-place edit
+  and add, and the hand-off rules; a handed-off conversation links to it ("Teach it").
 
 kyc (`/kyc/`):
 
@@ -180,24 +181,40 @@ desk calls it for each inbound message on a conversation it owns, and on hand-ba
 hand-back it says something fixed by the kyc case state: `awaiting_fix` → `request_fix` (what is
 still open), `ready_for_review` → "with a reviewer now".
 
-1. **Image path, in code.** An image is a document submission by definition: no gate, no
-   model choice. Open a case if none is open, `read_document`, `run_checks`, then
-   `SUSPECTED_TAMPERING` → silent hand-off, `awaiting_fix` → `request_fix`, `ready_for_review` →
-   "with a reviewer now"; any other result → hand off.
-2. **Gate**, for text. A separate model call with no tools. Input: the pipeline steps of
-   each connected system and the current playbook rows, the kyc case state, the last 4 messages
-   ("yes" means nothing alone), and the new message, all quoted as data. Output: `in` or `out`.
-   `out` → `hand_off(conversation, "off pipeline")`, which tells the customer "I've passed this
-   to a colleague; they'll reply here."
-3. **Sender check** in code, before either path: the conversation has an account (its handle is a known contact),
+One rule set, two roles. [POLICY.md](POLICY.md) holds the facts the assistant may state, one
+section per fact under a fixed code; [HANDOFF.md](HANDOFF.md) holds the only behaviour rules (when
+a person must take over). Both live in desk (seeded from the files, edited on the Policy page). The
+worker acts by them; the watcher checks every free reply against them. Neither boundary is drawn
+by listing example messages: the input check fires only on the listed hand-off situations, and the
+output side admits only what policy or the case supports.
+
+1. **Sender check** in code: the conversation has an account (its handle is a known contact),
    else hand off. The tools are bound to that account in code; the model never names one.
-4. **Work**, for text the gate let in. A fresh eve session per call (the conversation lives in
-   desk), instructions = the assistant's part of KNOWLEDGE.md plus the current playbook rows,
-   tools = `get_case`, `request_document` (opens a case if none is open), `request_fix`, and
-   desk's `send_message` and `hand_off`, all bound in code to this conversation.
-5. **Watchdog** in code: more than 6 tool calls, a failed tool, 4k output tokens, 120 s, or a run
+2. **Input check**, for any text (also text sent with an image): a model call with no tools.
+   Input as data: H-1 to H-5, the case state, the last 5 messages ("yes" means nothing alone),
+   the new message. Output `none` or `H-n` → `hand_off(conversation, "H-n: <why>")`; the
+   customer gets the hand-off sentence, except for H-5.
+3. **Image path, in code.** An image on an open case (or with no case yet) is a document
+   submission: open a case if none is open, `read_document`, `run_checks`, then
+   `SUSPECTED_TAMPERING` → silent hand-off, `awaiting_fix` → `request_fix`, `ready_for_review` →
+   "with a reviewer now"; any other result → hand off. An image after the case was approved or
+   rejected → hand off (a closed case is never reopened).
+4. **Worker**, for text. A fresh eve session per call (the conversation lives in desk),
+   instructions = the assistant's part of KNOWLEDGE.md, the policy sections and the hand-off list;
+   tools = `get_case`, `request_document` (opens a case if none is open), `request_fix`,
+   `hand_off(code, reason)` and `reply(text, cites)`, all bound in code to this conversation.
+   `cites` are policy codes or `CASE`.
+5. **Watcher**, inside `reply`, before anything is sent: in code, every cite exists; then a model
+   call with no tools judges, from the cited text (and the case for `CASE`), whether every
+   statement in the draft is supported and nothing P-DISC-1 forbids is said. Pass → desk sends it
+   with its cites (staff see them under the message); fail → `H-6: watcher: <why>`.
+6. **Watchdog** in code: more than 6 tool calls, a failed tool, 4k output tokens, 120 s, or a run
    that ends without sending anything → `hand_off`. Limits are seen on eve's event stream, so
    the call that crosses one still runs.
+
+Every hand-off a person handles ends in one of: a changed or new policy section, a new hand-off
+rule, or nothing; plus a test case in `tests/` (conversations with the expected reply codes or
+hand-off code), run against a local stack after each change.
 
 ## Demo (4 minutes)
 
