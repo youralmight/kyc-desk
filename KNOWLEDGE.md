@@ -77,7 +77,7 @@ the document (send a new one) or the account (change the account data).
 | Code | Check | Evidence | Wrong side | Who may decide it |
 |---|---|---|---|---|
 | `UNREADABLE` | The whole document is visible and every field can be read: no blur, glare, cut-off corners | which field could not be read | document | Support, assistant |
-| `NOT_ACCEPTED_TYPE` | It is an accepted type: passport, national ID card, driver's licence (for this demo, the DEMO identity card) | what was received instead (selfie, bank card, screenshot of a chat) | document | Support, assistant |
+| `NOT_ACCEPTED_TYPE` | It is an accepted type: a passport or a driver's licence (for this demo, the UTOPIA specimen passport or the DEMO identity card) | what was received instead (selfie, bank card, screenshot of a chat) | document | Support, assistant |
 | `EXPIRED` | Expiry date is after today | the expiry date read | document | Support, assistant |
 | `NAME_MISMATCH` | The legal name on the document matches the account name, under the name rules below | both names, side by side | account (the document is the authority on a legal name) | Support, assistant |
 | `DOB_MISMATCH` | Date of birth on the document equals the account's | both dates | account, after confirming with the customer which is right | Support, assistant |
@@ -129,7 +129,7 @@ order. Name the two values that disagree; never just say "does not match".
 - `UNREADABLE`: "I can't read the date of expiry: there's glare over it. Please retake the photo
   without flash, with all four corners in the frame."
 - `NOT_ACCEPTED_TYPE`: "That looks like a selfie, not an ID document. Please send a photo of your
-  passport, national ID card or driver's licence."
+  passport or driver's licence."
 
 ## How a case is worked (by a person, today)
 

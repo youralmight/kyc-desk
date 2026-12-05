@@ -38,9 +38,11 @@ Customers reach it over iMessage, through Keiki. That's where verification belon
 the ID is already on the phone, there's no portal to log in to, and the Apple ID tells the desk
 who is writing.
 
-Every rejection a customer can fix arrives as one message: what the document says, what the
-account says, and what to do. Not "not accepted" and a support ticket. For me that was weeks of
-guessing across three companies.
+The rules are Coinbase's own, from its public help pages for Canada: which IDs it accepts, how the
+photo must look, that the account name must match the ID. Those pages list the common causes of a
+failed check; they don't tell you which one is yours. Here, every rejection a customer can fix
+arrives as one message: what the document says, what the account says, and what to do. For me
+that was weeks of guessing across three companies.
 
 ## 3. The main path (1:00–2:30)
 
@@ -55,10 +57,12 @@ those sections before it's sent. No section, no reply.
 Send it the wrong picture, and it says so and asks for an accepted document. Each step eve took is
 on the desk's timeline.
 
-\[phone: send the DEMO card\] \[phone: "typing…"\] \[desk: "read document: DEMO identity card, ZHANG YI",
+\[phone: send the specimen passport\] \[phone: "typing…"\] \[desk: "read document: passport, ZHANG YI",
 "ran checks: NAME_MISMATCH", "requested fix"\] \[phone: the reply\]
 
-Now my ID. eve calls one tool to read it: the model reads the fields. It calls another to check
+Now my passport. This is an ICAO-format specimen, the fictional state Utopia that ID vendors
+test with, carrying my real name and photo; my real passport stays private. eve calls one tool to
+read it: the model reads the fields. It calls another to check
 them: comparing them with my account is plain code, not the model's opinion. Then it sends the
 reason: "Your document says ZHANG YI, but your account name is Justice Zhang." Justice is the name
 I go by. It isn't the name on my passport. My document is fine; the account name has to change.
@@ -176,8 +180,9 @@ this: justicezhang.com. Thank you.
   first means people never inherit leftovers. Self-driving's Operational Design Domain is the same
   move: define where the system works; outside it, a person drives.
 
-- **"Real documents?"** No, only DEMO cards. A real desk also needs a face match; that's what would
-  make a name change safe to automate.
+- **"Real documents?"** The video uses an ICAO-format specimen passport (the fictional state
+  Utopia) with my real name and photo; real documents stay private. A real desk also needs a face match; that's what would make a
+  name change safe to automate.
 
 ## Sources
 

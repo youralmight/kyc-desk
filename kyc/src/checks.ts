@@ -6,7 +6,8 @@ export type Fields = {
 };
 export type Check = { check_name: string; code: string; evidence: string };
 
-export const ACCEPTED_TYPES = ['passport', 'national_id_card', 'drivers_licence', 'demo_identity_card'];
+// Coinbase's rule for customers in Canada (POLICY.md P-DOC-1); the DEMO card stands in for a passport.
+export const ACCEPTED_TYPES = ['passport', 'drivers_licence', 'demo_identity_card'];
 const CUSTOMER_FIXABLE = ['UNREADABLE', 'NOT_ACCEPTED_TYPE', 'EXPIRED', 'NAME_MISMATCH', 'DOB_MISMATCH'];
 const ACCOUNT_SIDE = ['NAME_MISMATCH', 'DOB_MISMATCH'];
 
@@ -78,7 +79,7 @@ export function fixMessage(checks: Check[], f: Fields, account: { name: string; 
       case 'UNREADABLE':
         return `I can't read ${unreadableList(f).map((u) => `the ${fieldLabel[u.field] ?? u.field} (${u.why})`).join(' or ')}. Please retake the photo without flash, with all four corners in the frame.`;
       default: // NOT_ACCEPTED_TYPE
-        return `That looks like ${f.doc_type ?? 'something else'}, not an ID document. Please send a photo of your passport, national ID card or driver's licence.`;
+        return `That looks like ${f.doc_type ?? 'something else'}, not an ID document. Please send a photo of your passport or driver's licence.`;
     }
   });
   if (reasons.length && reasons.every((c) => ACCOUNT_SIDE.includes(c.code))) lines.push('Your document itself is fine.');
@@ -87,6 +88,6 @@ export function fixMessage(checks: Check[], f: Fields, account: { name: string; 
 }
 
 export const REQUEST_DOCUMENT =
-  "To verify your identity, please send a photo of your passport, national ID card or driver's licence, with all four corners in the frame.";
+  "To verify your identity, please send a photo of your passport or driver's licence, with all four corners in the frame.";
 export const APPROVED = "You're verified. Thanks for your patience!";
 export const FRAUD_REJECTION = "We can't verify this account.";

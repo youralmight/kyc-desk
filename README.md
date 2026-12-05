@@ -41,7 +41,7 @@ outcome: the fix message, the reply's cites, the hand-off or decline code, and t
 step lines.
 
 TODO: the final run's summary (date, commit, passed/total, and repeated runs). The last recorded
-run passed 22/22 (commit `350fb7e`).
+run passed 25/25 (2026-12-05, with the specimen passport and the learning scenario).
 
 ## What eve does
 
@@ -110,4 +110,10 @@ kyc and everything else to desk. State is `volumes/` only. Reset the demo:
 Test scenarios (customer messages with the expected reply or rule codes) are in
 `tests/cases.json`; `tests/run.mjs` runs them against a local stack (see its header).
 
-The DEMO identity cards in `demo-cards/` are sample documents made for this demo.
+The documents in `demo-cards/` are made for this demo: an ICAO 9303-format specimen passport of
+the fictional state UTOPIA (UTO), the specimen state ICAO and ID vendors use, and DEMO identity
+cards. They carry the author's real name and photo; every number on them is a placeholder.
+
+The policy follows Coinbase's public help pages for customers in Canada (accepted IDs, photo
+requirements, name matching, review time); see the note at the top of [POLICY.md](POLICY.md). This
+project is not affiliated with Coinbase.

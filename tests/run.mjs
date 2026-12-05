@@ -29,11 +29,16 @@ const caseId = () => kyc().prepare('SELECT max(id) AS id FROM cases WHERE accoun
 const maxId = () => desk().prepare('SELECT coalesce(max(id), 0) AS id FROM messages').get().id;
 const since = (id) => desk().prepare('SELECT * FROM messages WHERE id > ? ORDER BY id').all(id);
 
-async function post(url, user, form = {}) {
+async function post(url, user, form = {}, retried = false) {
+  // A keep-alive socket to the previous scenario's (killed) server fails once; retry on a fresh one.
   const res = await fetch(url, {
     method: 'POST', redirect: 'manual', body: new URLSearchParams(form),
     headers: { authorization: `Basic ${Buffer.from(`${user}:pw`).toString('base64')}` },
+  }).catch((e) => {
+    if (retried) throw e;
+    return null;
   });
+  if (!res) return post(url, user, form, true);
   if (res.status !== 303) throw new Error(`${url} → ${res.status} ${(await res.text()).match(/class="error">([^<]*)/)?.[1] ?? ''}`);
 }
 

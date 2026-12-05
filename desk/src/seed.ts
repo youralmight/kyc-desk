@@ -22,7 +22,7 @@ export function seed() {
   const history: [number, string, string, [string, string, string][]][] = [
     [2, 'assistant', 'email', [['in', 'customer', 'Here is my passport.'], ['out', 'assistant', "Thanks! Everything checks out; it's with a reviewer now."]]],
     [3, 'assistant', 'imessage', [['in', 'customer', 'Sent my licence'], ['out', 'assistant via KYC', 'Your document expired on 30 Jun 2025. Please send a photo of a document that is still valid.']]],
-    [4, 'assistant', 'imessage', [['in', 'customer', 'How do I get verified?'], ['out', 'assistant via KYC', "To verify your identity, please send a photo of your passport, national ID card or driver's licence, with all four corners in the frame."]]],
+    [4, 'assistant', 'imessage', [['in', 'customer', 'How do I get verified?'], ['out', 'assistant via KYC', "To verify your identity, please send a photo of your passport or driver's licence, with all four corners in the frame."]]],
     [5, 'rita', 'email', [['in', 'customer', 'Any news?'], ['out', 'rita via KYC', "You're verified. Thanks for your patience!"]]],
   ];
   let minutes = 120;
