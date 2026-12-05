@@ -121,10 +121,19 @@ project is not affiliated with Coinbase.
 
 ## Team & Contact
 
-**Dylan Li — AI Engineer**
+**Justice Zhang (Yi Zhang): Machine Learning Engineer, LLMs, agents, trust and safety**
+
+Contributions: the agent-in-the-loop design, the desk, the KYC system and the eve assistant,
+policy and hand-off rules, the learning loop, and the demo.
+
+[justicezhang.com](https://justicezhang.com) · [LinkedIn](https://www.linkedin.com/in/yi-justice-zhang/)
+
+<a href="https://www.linkedin.com/in/yi-justice-zhang/"><img src="docs/justice-linkedin-qr.svg" width="140" height="140" alt="Scan to connect with Justice Zhang on LinkedIn"></a>
+
+**Dylan Li: AI Engineer**
 
 Contributions: human-governed behavior learning, agent observability, and fault-injection test development.
 
 [LinkedIn](https://www.linkedin.com/in/li-dylan-5a2a58391/)
 
-<a href="https://www.linkedin.com/in/li-dylan-5a2a58391/"><img src="docs/dylan-linkedin-qr.svg" width="140" height="140" alt="Scan to connect with Dylan Li on LinkedIn"></a>
+<a href="https://www.linkedin.com/in/li-dylan-5a2a58391/"><img src="docs/dylan-linkedin-card.jpg" width="320" alt="Dylan Li's LinkedIn card: scan to connect"></a>
