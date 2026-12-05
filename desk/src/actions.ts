@@ -94,15 +94,17 @@ function transaction<T>(fn: () => T): T {
 // The assistant runs one call at a time per conversation; desk waits for it (a held Keiki turn depends on that).
 const running = new Map<number, Promise<void>>();
 
-function runAssistant(conversationId: number, body: { event: 'message' | 'handback'; message_id?: number }) {
+type AssistantEvent = { event: 'message' | 'handback' | 'propose'; message_id?: number };
+
+function runAssistant(conversationId: number, body: AssistantEvent) {
   const previous = running.get(conversationId) ?? Promise.resolve();
   const next = previous.then(() => callAssistant(conversationId, body));
   running.set(conversationId, next);
   return next;
 }
 
-async function callAssistant(conversationId: number, body: { event: 'message' | 'handback'; message_id?: number }) {
-  if (getConversation(conversationId).owner !== 'assistant') return;
+async function callAssistant(conversationId: number, body: AssistantEvent) {
+  if (body.event !== 'propose' && getConversation(conversationId).owner !== 'assistant') return;
   const url = process.env.ASSISTANT_URL;
   if (!url) {
     handOff({ name: 'desk', role: 'desk' }, conversationId, 'Assistant is off', true);
@@ -118,7 +120,8 @@ async function callAssistant(conversationId: number, body: { event: 'message' | 
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   } catch (e) {
     console.error(`[assistant] conversation ${conversationId}: ${(e as Error).message}`);
-    if (getConversation(conversationId).owner === 'assistant')
+    // A failed proposal run costs nothing: the policy simply gets no proposal.
+    if (body.event !== 'propose' && getConversation(conversationId).owner === 'assistant')
       handOff({ name: 'desk', role: 'desk' }, conversationId, `Assistant failed: ${(e as Error).message}`, false);
   }
 }
@@ -185,9 +188,21 @@ export function handBack(actor: Actor, conversationId: number) {
   const c = getConversation(conversationId);
   if (!c.account_id) throw new ActionError(409, 'an unknown sender stays with a person');
   if (c.owner === 'assistant') return;
+  const answered = personAnsweredSinceHandoff(c.id);
   setOwner(c.id, 'assistant', null);
   event(c.id, `${actor.name} handed back to the assistant`);
   void runAssistant(c.id, { event: 'handback' });
+  // What a person did with a hand-off may be a gap in the policy: the assistant drafts a section for staff to accept.
+  if (answered) void runAssistant(c.id, { event: 'propose' });
+}
+
+// A staff message to the customer after the last hand-off.
+function personAnsweredSinceHandoff(conversationId: number) {
+  const handoff = db.prepare(`SELECT max(id) AS id FROM messages WHERE conversation_id = ? AND kind = 'event'
+    AND text LIKE '%handed off:%'`).get(conversationId) as { id: number | null };
+  if (!handoff.id) return false;
+  return !!db.prepare(`SELECT 1 FROM messages WHERE conversation_id = ? AND id > ? AND kind = 'out'
+    AND author NOT IN ('assistant', 'desk') AND author NOT LIKE '% via %'`).get(conversationId, handoff.id);
 }
 
 export function handOff(actor: Actor, conversationId: number, reason: string, silent: boolean) {
@@ -214,6 +229,40 @@ export function savePolicySection(actor: Actor, p: { code: string; system: strin
     ON CONFLICT (code) DO UPDATE SET system = excluded.system, title = excluded.title, body = excluded.body,
     updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
     .run(p.code, p.system, p.title.trim(), p.body.trim(), actor.name, now());
+}
+
+export type Proposal = { id: number; conversation_id: number; code: string; title: string; body: string; why: string; state: string; proposed_at: string };
+
+export function proposeSection(conversationId: number, p: { code: string; title: string; body: string; why: string }) {
+  getConversation(conversationId);
+  if (!/^P-[A-Z]+-\d+$/.test(p.code)) throw new ActionError(400, 'a policy code looks like P-DOC-1');
+  if (!p.title.trim() || !p.body.trim() || !p.why.trim()) throw new ActionError(400, 'title, text and why are required');
+  const { lastInsertRowid } = db.prepare(`INSERT INTO proposals (conversation_id, code, title, body, why, proposed_at)
+    VALUES (?, ?, ?, ?, ?, ?)`).run(conversationId, p.code, p.title.trim(), p.body.trim(), p.why.trim(), now());
+  addMessage(conversationId, { kind: 'event', author: 'assistant', text: `proposed policy section ${p.code} ${p.title.trim()}: waiting for staff` });
+  return Number(lastInsertRowid);
+}
+
+const pendingProposal = (id: number) => {
+  const p = db.prepare("SELECT * FROM proposals WHERE id = ? AND state = 'pending'").get(id) as Proposal | undefined;
+  if (!p) throw new ActionError(409, `proposal ${id} is not pending`);
+  return p;
+};
+
+// A person accepts the proposal as it stands or as they edited it; it becomes a section under their name.
+export function acceptProposal(actor: Actor, id: number, s: { code: string; system: string; title: string; body: string }) {
+  transaction(() => {
+    const p = pendingProposal(id);
+    savePolicySection(actor, s);
+    db.prepare("UPDATE proposals SET state = 'accepted', decided_by = ?, decided_at = ? WHERE id = ?").run(actor.name, now(), id);
+    event(p.conversation_id, `${actor.name} accepted the assistant's proposal as ${s.code}`);
+  });
+}
+
+export function dismissProposal(actor: Actor, id: number) {
+  const p = pendingProposal(id);
+  db.prepare("UPDATE proposals SET state = 'dismissed', decided_by = ?, decided_at = ? WHERE id = ?").run(actor.name, now(), id);
+  event(p.conversation_id, `${actor.name} dismissed the assistant's proposal ${p.code}`);
 }
 
 export function saveHandoffRule(actor: Actor, r: { code: string; when_text: string; why: string; action: string; say: string }) {

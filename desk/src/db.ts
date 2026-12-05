@@ -46,6 +46,14 @@ CREATE TABLE IF NOT EXISTS handoff_rules (
   action TEXT NOT NULL DEFAULT 'hand off',  -- 'hand off' or 'decline'
   say TEXT NOT NULL,                        -- hand off: 'sentence' or 'nothing'; decline: the reply itself
   updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
+-- Policy sections the assistant proposes after staff resolved a hand-off; a person accepts or dismisses each.
+CREATE TABLE IF NOT EXISTS proposals (
+  id INTEGER PRIMARY KEY,
+  conversation_id INTEGER NOT NULL REFERENCES conversations(id),
+  code TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+  why TEXT NOT NULL,                  -- what in the resolved conversation it rests on
+  state TEXT NOT NULL DEFAULT 'pending',  -- pending / accepted / dismissed
+  proposed_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT);
 `);
 
 // Databases made before decline rules existed get the column.

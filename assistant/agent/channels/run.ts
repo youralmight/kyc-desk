@@ -14,10 +14,10 @@ import { defineChannel, POST } from "eve/channels";
 import {
   getCase, getConversation, getPolicy, handOff, requestFix, sendMessage, step,
   type Binding, type Case, type Conversation, type HandoffRule } from "../lib/api";
-import { caseForModel, handoffText, recentMessages } from "../lib/knowledge";
+import { caseForModel, handoffText, policyText, recentMessages } from "../lib/knowledge";
 import { model } from "../lib/model";
 
-type Body = { conversation_id: number; event: "message" | "handback"; message_id?: number };
+type Body = { conversation_id: number; event: "message" | "handback" | "propose"; message_id?: number };
 type Log = (...args: unknown[]) => void;
 type From = (address: string) => any;
 
@@ -88,6 +88,71 @@ async function inputCheck(conv: Conversation, c: Case | null, messageId: number,
   // An answer that is neither is unknown, and unknown goes to a person.
   if (!m || !rule) return { code: "H-6", why: `input check gave no verdict: ${answer.slice(0, 80)}` };
   return { code: rule.code, why: m[2].replace(/[^\p{L}\p{N}\p{P}\p{Zs}]+$/u, "").replace(/["“”【】]+$/u, "").trim(), rule };
+}
+
+const PROPOSE_TASK = `This is not a customer message. The assistant handed this conversation to a person, the person
+answered the customer, and handed it back. Your job now is to learn from what the person did, for staff to review:
+
+- If the person's answer states general facts that would let the assistant answer the next customer who asks the same
+  thing, call propose_section once: a new code in the policy's style for a new fact (e.g. P-DATA-1), or an existing
+  code to extend that section. Write only what the person said, as facts the assistant may state; add nothing,
+  promise nothing, and leave out anything about this one customer.
+- If the answer is about this customer only, or a person must keep deciding such cases, call no_proposal with why.
+
+You only draft: staff accept, edit or dismiss it. You cannot and must not act on the case or write to the customer.`;
+
+/** After a person resolved a hand-off: eve drafts a policy section from what they did, for staff to accept or dismiss. */
+async function proposePath(from: From, conv: Conversation, b: Binding, log: Log): Promise<boolean> {
+  const lastHandoff = conv.messages.filter((m) => m.kind === "event" && m.text.includes("handed off:")).at(-1);
+  if (!lastHandoff) {
+    log("propose: no hand-off to learn from");
+    return false;
+  }
+  const policy = await getPolicy();
+  // What led to the hand-off (the last few customer-visible messages), then everything the person did after it.
+  const at = conv.messages.indexOf(lastHandoff);
+  const before = conv.messages.slice(0, at).filter((m) => m.kind === "in" || m.kind === "out").slice(-4);
+  const after = conv.messages.slice(at + 1).filter((m) => m.kind !== "event");
+  const resolved = [...before, lastHandoff, ...after]
+    .map((m) => ({ kind: m.kind, from: m.kind === "in" ? "customer" : m.author, text: m.text }));
+  const data = { handoff: lastHandoff.text, conversation: resolved, policy: policyText(policy.sections) };
+  const source = from(`conv-${b.conversationId}-propose-${Date.now()}`);
+  const delivery = await source.send(`${PROPOSE_TASK}\n\n<data>\n${JSON.stringify(data, null, 2)}\n</data>`,
+    { auth: null, state: { ...b, mode: "propose" } });
+
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), AGENT_TIMEOUT_MS);
+  const names = new Map<string, string>();
+  let calls = 0;
+  let done = false;
+  try {
+    for await (const ev of delivery.stream({ signal: abort.signal }) as AsyncIterable<{ type: string; data: any }>) {
+      const d = ev.data ?? {};
+      if (ev.type === "call.requested") {
+        const name = d.capability?.name ?? d.name ?? "unknown";
+        names.set(d.callId, name);
+        log("propose call", name, JSON.stringify(d.input ?? {}));
+        if (++calls > 3) break;
+      } else if (ev.type === "call.settled") {
+        const name = names.get(d.callId) ?? "?";
+        log("propose call settled", name, d.outcome, d.error ? JSON.stringify(d.error).slice(0, 300) : "");
+        if (d.outcome === "completed" && (name === "propose_section" || name === "no_proposal")) done = true;
+      } else if (ev.type === "turn.settled") {
+        log("propose turn settled", d.outcome, d.error?.message ?? "");
+        break;
+      }
+      if (done) break;
+    }
+  } catch (e) {
+    if (!abort.signal.aborted) throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!done) {
+    await source.cancel().catch(() => undefined);
+    await step(b.conversationId, "no policy proposal: the assistant could not draft one");
+  }
+  return false;
 }
 
 /** A message inside the pipeline (text, or a document image): the eve agent works it with its tools, under a watchdog. */
@@ -169,6 +234,11 @@ async function agentPath(from: From, conv: Conversation, c: Case | null, b: Bind
 
 async function run(body: Body, from: From, log: Log): Promise<boolean> {
   const conv = await getConversation(body.conversation_id);
+  // Learning from a resolved hand-off needs no ownership: it only drafts a proposal for staff.
+  if (body.event === "propose") {
+    if (conv.account_id === null) return false;
+    return proposePath(from, conv, { conversationId: conv.id, accountId: conv.account_id }, log);
+  }
   if (conv.owner !== "assistant") {
     log("not the owner, nothing to do:", conv.owner);
     return false;
@@ -217,7 +287,7 @@ export default defineChannel({
     POST("/eve/v1/run", async (request, { from }) => {
       if (!authorized(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
       const body = (await request.json()) as Body;
-      if (typeof body.conversation_id !== "number" || (body.event !== "message" && body.event !== "handback") ||
+      if (typeof body.conversation_id !== "number" || !["message", "handback", "propose"].includes(body.event) ||
           (body.event === "message" && typeof body.message_id !== "number")) {
         return Response.json({ error: "bad request" }, { status: 400 });
       }
@@ -229,6 +299,8 @@ export default defineChannel({
         return Response.json({ ok: true, handed_off });
       } catch (e) {
         log("error", e instanceof Error ? e.message : e);
+        // A failed proposal run leaves the conversation as it is.
+        if (body.event === "propose") return Response.json({ ok: false, error: "proposal failed" }, { status: 500 });
         try {
           await handOff(body.conversation_id, `H-6: assistant error: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`);
           return Response.json({ ok: true, handed_off: true });

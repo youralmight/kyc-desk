@@ -45,12 +45,24 @@ async function waitForOut(before) {
   }
 }
 
+const pendingProposal = () => desk().prepare("SELECT * FROM proposals WHERE state = 'pending' ORDER BY id DESC").get();
+let accepted = null; // the code of the last proposal staff accepted; "$accepted" in an expectation stands for it
+
 async function step(s, n) {
   const before = maxId();
-  if (s.staff === 'rename') await post(`${KYC}/cases/${caseId()}/rename`, 'sam', { name: s.name });
+  if (s.staff === 'answer') await post(`${DESK}/c/${conversation().id}/send`, 'sam', { text: s.text, as: 'message' });
+  else if (s.staff === 'accept') {
+    const p = pendingProposal();
+    if (!p) throw new Error('no pending proposal to accept');
+    await post(`${DESK}/policy/proposals/${p.id}/accept`, 'sam', { code: p.code, title: p.title, body: p.body, system: 'KYC' });
+    accepted = p.code;
+  } else if (s.staff === 'rename') await post(`${KYC}/cases/${caseId()}/rename`, 'sam', { name: s.name });
   else if (s.staff === 'handback') {
     await post(`${DESK}/c/${conversation().id}/handback`, 'sam');
-    if (s.expect) await waitForOut(before);
+    if (s.expect?.proposal) {
+      // The proposal run follows the hand-back run; it ends in a proposal or a "no policy proposal" line.
+      for (let i = 0; i < 120 && !pendingProposal() && !since(before).some((m) => m.text.startsWith('no policy proposal')); i++) await sleep(1000);
+    } else if (s.expect) await waitForOut(before);
     else await sleep(2000);
   } else if (s.staff === 'approve') await post(`${KYC}/cases/${caseId()}/approve`, 'rita');
   else if (s.staff === 'reject') await post(`${KYC}/cases/${caseId()}/reject`, 'rita', { reason: s.reason });
@@ -78,6 +90,12 @@ async function step(s, n) {
     return at > prev;
   });
   let ok;
+  if (e.proposal) {
+    const p = pendingProposal();
+    got.proposal = p && { code: p.code, title: p.title, body: p.body.slice(0, 160) };
+    return { ok: !!p && stepsOk, got };
+  }
+  if (e.reply) e.reply = e.reply.map((c) => (c === '$accepted' ? accepted : c));
   if (e.fix) ok = out.some((m) => m.author.endsWith('via KYC') && m.text.includes(e.fix));
   else if (e.reviewer) ok = out.some((m) => m.author === 'assistant' && m.text.includes('with a reviewer'));
   else if (e.reply) ok = conv.owner === 'assistant' && out.some((m) => m.author === 'assistant' && cites(m).some((c) => e.reply.includes(c)));

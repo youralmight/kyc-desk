@@ -5,7 +5,8 @@ import { Hono, type Context } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
 import { HTTPException } from 'hono/http-exception';
 import {
-  ActionError, type Actor, addAssistantEvent, addNote, getConversation, handBack, handOff, notify, saveHandoffRule, savePolicySection, sendMessage, takeOver,
+  acceptProposal, ActionError, type Actor, addAssistantEvent, addNote, dismissProposal, getConversation, handBack, handOff, notify,
+  type Proposal, proposeSection, saveHandoffRule, savePolicySection, sendMessage, takeOver,
 } from './actions.ts';
 import { db, filesDir } from './db.ts';
 import { resend, startDelivery } from './delivery.ts';
@@ -82,6 +83,11 @@ app.post('/api/conversations/:id/handoff', async (c) => {
 app.post('/api/conversations/:id/notes', async (c) => {
   const { text } = await c.req.json<{ text: string }>();
   return c.json({ id: addNote(role(c, 'assistant'), Number(c.req.param('id')), text) });
+});
+app.post('/api/conversations/:id/proposals', async (c) => {
+  role(c, 'assistant');
+  const b = await c.req.json<{ code: string; title: string; body: string; why: string }>();
+  return c.json({ id: proposeSection(Number(c.req.param('id')), b) });
 });
 app.post('/api/conversations/:id/events', async (c) => {
   role(c, 'assistant');
@@ -208,8 +214,9 @@ app.post('/c/:id/resend/:mid', form((c) => {
 const sections = () => db.prepare('SELECT * FROM policy ORDER BY rowid').all() as Section[];
 const handoffRules = () => (db.prepare('SELECT * FROM handoff_rules').all() as HandoffRule[])
   .sort((a, b) => a.code[0].localeCompare(b.code[0]) * -1 || Number(a.code.slice(2)) - Number(b.code.slice(2)));
+const proposals = () => db.prepare("SELECT * FROM proposals WHERE state = 'pending' ORDER BY id").all() as Proposal[];
 const policy = (c: Context<Env>, error?: string) =>
-  c.html(policyPage(c.get('actor').name, state(), sections(), handoffRules(), systems.map((s) => s.name), error));
+  c.html(policyPage(c.get('actor').name, state(), proposals(), sections(), handoffRules(), systems.map((s) => s.name), error));
 
 // A failed edit re-renders the Policy page with the reason.
 const policyForm = (handler: (actor: Actor, b: Record<string, string>) => void) => async (c: Context<Env>) => {
@@ -227,6 +234,9 @@ const policyForm = (handler: (actor: Actor, b: Record<string, string>) => void) 
 app.get('/policy', (c) => policy(c));
 app.post('/policy/section', policyForm((actor, b) =>
   savePolicySection(actor, { code: b.code.trim(), system: b.system, title: b.title ?? '', body: b.body ?? '' })));
+app.post('/policy/proposals/:id/accept', (c) => policyForm((actor, b) =>
+  acceptProposal(actor, Number(c.req.param('id')), { code: b.code.trim(), system: b.system, title: b.title ?? '', body: b.body ?? '' }))(c));
+app.post('/policy/proposals/:id/dismiss', (c) => policyForm((actor) => dismissProposal(actor, Number(c.req.param('id'))))(c));
 app.post('/policy/handoff', policyForm((actor, b) =>
   saveHandoffRule(actor, {
     code: b.code.trim(), when_text: b.when_text ?? '', why: b.why ?? '', action: b.action,

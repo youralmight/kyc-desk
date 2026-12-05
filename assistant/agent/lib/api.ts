@@ -2,7 +2,8 @@
 // The assistant has no state of its own: everything it knows comes from these calls.
 
 // messageId: the customer message that started this run (a document image is read from it).
-export type Binding = { conversationId: number; accountId: number; messageId?: number };
+// mode "propose": a run that drafts a policy section from a resolved hand-off; it must not touch the case or the customer.
+export type Binding = { conversationId: number; accountId: number; messageId?: number; mode?: "work" | "propose" };
 
 export type Check = { check: string; code: string; evidence: string };
 export type Submission = {
@@ -54,6 +55,8 @@ export const sendMessage = (id: number, text: string, cites: string[]): Promise<
   desk("POST", `/api/conversations/${id}/messages`, { text, cites });
 export const handOff = (id: number, reason: string, silent = false) => desk("POST", `/api/conversations/${id}/handoff`, { reason, silent });
 export const getPolicy = (): Promise<Policy> => desk("GET", "/api/policy");
+export const proposeSection = (id: number, p: { code: string; title: string; body: string; why: string }): Promise<{ id: number }> =>
+  desk("POST", `/api/conversations/${id}/proposals`, p);
 /** One staff-only line in the conversation's timeline for an assistant step. A failure here never stops the run. */
 export async function step(conversationId: number, text: string): Promise<void> {
   try {

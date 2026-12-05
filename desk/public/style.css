@@ -70,3 +70,4 @@ table { border-collapse:collapse; width:100%; }
 .policy .list td { font-size:16px; vertical-align:top; }
 .event.step { color:var(--botink); background:var(--bot); }
 .list tr.decline td { background:#f3f0fd; }
+.proposals { margin-bottom:18px; } .proposal { border:2px solid var(--botink); background:#f3f0fd; } .proposal .why { font-size:15px; color:#555; }

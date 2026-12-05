@@ -8,7 +8,7 @@ reply is off; reset the demo data (README "Run") before a full retake.
 
 What the judges ask for, and where it is shown: the problem and its user (1, 2), a real message
 and the task eve performs (3), the result in the conversation (3, 4), human approval (3: the
-customer's "yes", Rita's approval), failure handling (3: a wrong image; 4: a hand-off with its
+customer's "yes", Rita's approval; 4: Sam accepting the policy eve proposed), failure handling (3: a wrong image; 4: a hand-off with its
 code; 5: a decline).
 
 ## 1. The problem (0:00–0:30)
@@ -84,14 +84,20 @@ the decisions.
 
 Nothing in the policy covers this, so the agent doesn't guess: it hands off.
 
-\[desk: as Sam, reply to the customer; Policy page, Add section P-DATA-1; Hand back\]
+\[desk: as Sam, reply to the customer; Hand back\] \[desk: "proposed policy section P-DATA-1 …: waiting for staff"\]
 
-Sam answers, and adds one section to the policy. That's the whole training step.
+Sam answers the customer and hands the conversation back. Now eve learns from what Sam did: it
+reads the hand-off and Sam's answer, and drafts a policy section from it, with only what Sam said.
+
+\[desk: Policy page, the proposal with "From this conversation: …"; Accept\]
+
+Nothing changes until a person accepts. Sam reads the draft, edits it if needed, and accepts.
 
 \[second phone (the guest account): "How long is my ID photo kept?"\] \[the reply\] \[desk: cite P-DATA-1\]
 
-The next customer who asks gets the answer from the agent, citing the section Sam just wrote.
-Every hand-off can become a policy section, and the unknown shrinks.
+The next customer who asks gets the answer from the agent, citing the section it learned from
+Sam. People solve the new cases; the agent proposes the rule; a person approves it. The unknown
+shrinks.
 
 (No second phone: after Sam hands back, ask it again on the same phone in other words.)
 
@@ -107,7 +113,8 @@ Authority lives in the system, not in the message.
 ## 6. Close (3:45–4:05)
 
 The usual rule: escalate when the agent fails, or when the action is risky. Mine: anything unknown
-goes to a person, and every hand-off can become policy.
+goes to a person, and the agent learns from how people solved it, with a person approving every
+rule it proposes.
 
 Build the desk for people first, then put the agent in the loop.
 
@@ -128,8 +135,8 @@ this: justicezhang.com. Thank you.
   resent.
 
 - **"Who decides what's unknown? Won't everything go to people?"** The policy does: a reply goes
-  out only if a section or the customer's own case supports it. When that's wrong, it errs toward
-  a person: extra work, never a wrong action. Each section added lowers it.
+  out only if a section or the customer's own case supports it. Each section added lowers it, and
+  the agent drafts those sections itself from the hand-offs people resolve; a person accepts each.
 
 - **"KYC vendors already return reason codes. What's new?"** Those codes go to the business, not
   the customer, and they check the document, not your account. The desk compares the document with

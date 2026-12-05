@@ -1,6 +1,6 @@
 import { html, raw } from 'hono/html';
 import type { HtmlEscapedString } from 'hono/utils/html';
-import type { Conversation } from './actions.ts';
+import type { Conversation, Proposal } from './actions.ts';
 
 type H = HtmlEscapedString | Promise<HtmlEscapedString>;
 
@@ -122,7 +122,7 @@ export function inboxPage(me: string, state: string, list: ListItem[], open: Lis
 
 const when = (by: string, at: string) => (by === '—' ? 'from POLICY.md' : html`${cap(by)}, ${time(at)}`);
 
-export function policyPage(me: string, state: string, sections: Section[], rules: HandoffRule[], systems: string[], error?: string) {
+export function policyPage(me: string, state: string, proposals: Proposal[], sections: Section[], rules: HandoffRule[], systems: string[], error?: string) {
   const sectionForm = (p?: Section) => html`<form method="post" action="/policy/section" class="secform">
     <div class="row"><input name="code" value="${p?.code ?? ''}" placeholder="P-XXX-1" ${p ? raw('readonly') : ''} class="code">
       <input name="title" value="${p?.title ?? ''}" placeholder="Title" class="title">
@@ -132,6 +132,18 @@ export function policyPage(me: string, state: string, sections: Section[], rules
   return page(me, 'Policy', 'policy', state, html`<main class="policy">
     <h1>Policy <span class="muted">one rule set: the assistant works by it, the watcher checks every reply against it</span></h1>
     ${error ? html`<div class="error">${error}</div>` : ''}
+    ${proposals.length ? html`<section class="proposals">
+      <h2>Proposed by the assistant <span class="muted">from hand-offs a person resolved; nothing changes until someone accepts</span></h2>
+      ${proposals.map((p) => html`<div class="card sec proposal" id="proposal-${p.id}">
+        <div class="why">From <a href="/c/${p.conversation_id}">this conversation</a>: ${p.why}</div>
+        <form method="post" action="/policy/proposals/${p.id}/accept" class="secform">
+          <div class="row"><input name="code" value="${p.code}" class="code">
+            <input name="title" value="${p.title}" class="title">
+            <select name="system">${systems.map((s) => html`<option>${s}</option>`)}</select></div>
+          <textarea name="body" rows="3">${p.body}</textarea>
+          <div class="row"><button class="btn primary small">Accept</button>
+            <button class="btn small" formaction="/policy/proposals/${p.id}/dismiss">Dismiss</button></div></form></div>`)}
+    </section>` : ''}
     <div class="pcols">
     <section>
       <h2>What the assistant may say</h2>

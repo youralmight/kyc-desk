@@ -29,7 +29,8 @@ off or declines), [DESIGN.md](DESIGN.md) (the system), [TALK.md](TALK.md) (the d
     document", "ran checks: NAME_MISMATCH", "requested fix") and the cites under a reply.
   - TODO: `docs/kyc-case.png`: the kyc case page: the document beside its read fields, the check
     table, the "name changed during this case" flag, Approve.
-  - TODO: `docs/policy.png`: the Policy page with a section added by Sam after a hand-off.
+  - TODO: `docs/policy.png`: the Policy page with a section the assistant proposed after a hand-off,
+    waiting for Sam to accept.
 
 ## Test results
 
@@ -62,6 +63,14 @@ rejection and watchdog stop is posted as a staff-only line on the desk conversat
    support every statement in the draft; otherwise hand off (H-6).
 5. **Watchdog** (code): too many tool calls, a failed tool, too long, or no reply sent → hand off.
 
+**Learning from people.** When staff hand back a conversation they answered after a hand-off, desk
+starts a proposal session: eve reads the hand-off and the staff member's answer, and calls
+`propose_section` (a new or changed policy section, written only from what the person said) or
+`no_proposal`. These two tools exist only in that session, and every tool that could act on the
+case or write to the customer refuses to run there (`assistant/agent/lib/binding.ts`). The draft
+waits on the Policy page until a person accepts (as is, or edited) or dismisses it; from the next
+message on, the assistant answers with the new section.
+
 ## Where a person decides
 
 - **Identity data**: the assistant offers a name change; the customer confirms over text ("yes");
@@ -72,6 +81,8 @@ rejection and watchdog stop is posted as a staff-only line on the desk conversat
   checks exist.
 - **Safety**: any mention of self-harm, harm to others or an emergency goes to a person at once.
 - **Unknown**: anything no policy section supports goes to the hand-off queue with its code.
+- **Policy**: a section the assistant proposes from a resolved hand-off takes effect only when a
+  person accepts it.
 
 ## Failure handling
 

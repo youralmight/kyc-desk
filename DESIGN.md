@@ -220,6 +220,13 @@ Every hand-off a person handles ends in one of: a changed or new policy section,
 rule, or nothing; plus a test case in `tests/` (conversations with the expected reply codes or
 hand-off code), run against a local stack after each change.
 
+7. **Proposal** (event `propose`): when staff hand back a conversation they answered after a
+   hand-off, desk asks the assistant for a proposal. A fresh eve session in mode `propose` gets the
+   hand-off, the messages around it and the current policy; it is offered only `propose_section`
+   and `no_proposal`, and every case or customer tool refuses in that mode (`lib/binding.ts`). A
+   proposal waits on the Policy page (table `proposals`) until a person accepts it, as is or
+   edited, which saves the section under their name, or dismisses it.
+
 ## Demo (4 minutes)
 
 On the projector: Messages on the MacBook, the desk inbox, and the kyc case page.

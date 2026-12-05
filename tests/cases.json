@@ -44,6 +44,16 @@
         { "staff": "reject", "reason": "the document could not be confirmed" },
         { "say": "That decision is wrong", "expect": { "handoff": "H-2" } }
       ]
+    },
+    {
+      "name": "learning from a resolved hand-off",
+      "steps": [
+        { "say": "How long do you keep my passport photo?", "expect": { "handoff": "H-6" } },
+        { "staff": "answer", "text": "We keep the photo of your document and the details read from it for five years after your account is closed, as anti-money-laundering law requires. After that they are deleted." },
+        { "staff": "handback", "expect": { "proposal": true, "steps": ["proposed policy section"] } },
+        { "staff": "accept" },
+        { "say": "Sorry, how long is my ID photo stored?", "expect": { "reply": ["$accepted"] } }
+      ]
     }
   ]
 }
