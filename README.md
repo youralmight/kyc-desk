@@ -71,6 +71,10 @@ case or write to the customer refuses to run there (`assistant/agent/lib/binding
 waits on the Policy page until a person accepts (as is, or edited) or dismisses it; from the next
 message on, the assistant answers with the new section.
 
+Staff can also teach from feedback (a conversation's "Teach the assistant from feedback" page):
+they describe a harmless off-topic pattern in their own words, a model drafts a narrow decline rule
+from it, and the rule is added only when they approve it.
+
 ## Where a person decides
 
 - **Identity data**: the assistant offers a name change; the customer confirms over text ("yes");
