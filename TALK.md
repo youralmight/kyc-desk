@@ -33,22 +33,18 @@ the same audit log. Agent-in-the-loop. For any company that has to verify its cu
 
 This is my staff: Sam in support, Rita who approves.
 
-## 4. Demo (1:05–2:35)
+## 4. Demo (1:05–2:30)
 
-[phone: send the expired DEMO card]
+[phone: send the DEMO card]
 
-I text my ID. The agent reads it; the checks are plain code, not the model's opinion. Expired,
-with the date. Reasons I can fix are always told; fraud signals never are.
-
-[phone: send the valid DEMO card]
-
-A valid one. And here's the sentence: "Your document says ZHANG YI, but your account name is
+I text my ID. The agent reads it; the checks are plain code, not the model's opinion. Reasons I
+can fix are always told; fraud signals never are. And here's the sentence: "Your document says ZHANG YI, but your account name is
 Justice Zhang. Your document is fine; the account name has to change." Justice is the name I go
 by. It isn't the name on my passport.
 
 [phone: read the agent's line "Reply 'yes' and a colleague will change the account name", then reply "yes"]
-[console: as Sam, type `/rename Zhang Yi` and `/handback`; as Rita, type `/approve`]
-[phone: "You're verified"]
+[console: as Sam, type `/rename Zhang Yi` and `/handback`] [phone: "…with a reviewer now"]
+[console: as Rita, type `/approve`] [phone: "You're verified"]
 
 Changing identity data isn't the agent's job yet, so Sam fixes it with one command in the chat.
 Rita sees the name changed during this case, and approves. The agent does the volume; people

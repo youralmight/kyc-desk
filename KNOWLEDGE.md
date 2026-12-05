@@ -52,9 +52,18 @@ ready_for_review ──reviewer──> approved | rejected
 - `checking`: a document or a data fix arrived; the checks are being run.
 - `awaiting_fix`: at least one check failed; the customer has been told every failing reason
   and what to do about each.
-- `ready_for_review`: every check passes on the latest submission; waiting for a reviewer.
+- `ready_for_review`: every check passes on the latest submission, or the latest submission
+  shows `SUSPECTED_TAMPERING` (whatever else failed: it goes to a reviewer, and no fix request
+  is sent); waiting for a reviewer.
 - `approved` / `rejected`: final. Approval sets the account to `verified`. Rejection is for
   fraud or a document that can never pass; ordinary problems are `awaiting_fix`, not rejection.
+  A rejection for fraud tells the customer only "We can't verify this account."; the real reason
+  is an internal note.
+
+A message from a handle that belongs to an account with no open case waits in the queue until
+someone (or the assistant) opens a case, which then takes in those messages and their images.
+Messages after a case closed attach to that closed case, so "why was I refused?" is answered
+from it; a closed case is never reopened.
 
 Each case also has a conversation owner. While a staff member owns it, the assistant stays
 silent. Any staff message to the customer takes ownership; handing back returns it.
@@ -73,6 +82,9 @@ the document (send a new one) or the account (change the account data).
 | `NAME_MISMATCH` | The legal name on the document matches the account name, under the name rules below | both names, side by side | account (the document is the authority on a legal name) | Support, assistant |
 | `DOB_MISMATCH` | Date of birth on the document equals the account's | both dates | account, after confirming with the customer which is right | Support, assistant |
 | `SUSPECTED_TAMPERING` | No sign of editing: mismatched fonts, a photo of a screen, a document that changed between submissions, a name changed to fit a document that does not look like the customer's | what looked wrong | — | Reviewer only; the assistant hands off silently, without the usual hand-off sentence |
+
+An image that is not an identity document gets only `NOT_ACCEPTED_TYPE`; its other fields mean
+nothing. A check whose field could not be read is skipped, because `UNREADABLE` already covers it.
 
 A failure that fits none of these codes is unknown: hand off. Once staff have handled it, they
 decide whether it becomes a new code here, with its check, evidence, side and wording.
@@ -108,7 +120,10 @@ order. Name the two values that disagree; never just say "does not match".
 - `NAME_MISMATCH`: "Your document says ZHANG YI, but your account name is Justice Zhang. The
   account has to use your legal name exactly as on the document. Reply 'yes' and a colleague will
   change the account name to Zhang Yi; then your document will pass this check. Your document
-  itself is fine."
+  itself is fine." (The last sentence only when every failing reason is on the account side.)
+- `DOB_MISMATCH`: "Your document says you were born on 1 Jan 1990, but your account says
+  2 Mar 1991. Reply with the right date; if it is the document's, a colleague will correct the
+  account."
 - `EXPIRED`: "Your card expired on 30 Jun 2025. Please send a photo of a document that is still
   valid."
 - `UNREADABLE`: "I can't read the date of expiry: there's glare over it. Please retake the photo
@@ -183,15 +198,15 @@ known pattern; that is how the unknown shrinks.
 These are the starting rows of the playbook. The playbook itself lives in the desk, where staff
 add rows after handling a hand-off; the gate and the assistant read the current playbook.
 
-| Pattern | What it looks like | What to do |
-|---|---|---|
-| Preferred name on the account | `NAME_MISMATCH` with the document's names in a different form (English or preferred name, reversed order already allowed) | Explain; offer the account-name change; on "yes" hand off. Support changes it to the document's name, which reruns the checks and flags it for the reviewer, then hands back |
-| Expired document | `EXPIRED` | Ask for a valid document; nothing else needs fixing |
-| Several problems at once | two or more codes | One message listing all of them |
-| "Why was I refused?" | question after `awaiting_fix` or `rejected` | Repeat the recorded reasons with their evidence |
-| "Where is my verification?" | status question | Answer from the case state; give no time promise for review |
-| New document while in review | image arrives in `ready_for_review` | Treat as a new submission: back to `checking` |
-| Not a document | selfie, screenshot, random photo | `NOT_ACCEPTED_TYPE` |
-| "How long does review take?" | timing question before or during review | Reviews are usually done within one business day; no promise for a specific case |
-| PR card or other non-listed ID | "Can I use my PR card / student card / bank card?" | Not accepted; list the accepted types. (Added by Sam during testing.) |
-| Anything else | — | Hand off |
+| Pattern | What it looks like | What to do | Added by |
+|---|---|---|---|
+| Preferred name on the account | `NAME_MISMATCH` with the document's names in a different form (English or preferred name, reversed order already allowed) | Explain; offer the account-name change; on "yes" hand off. Support changes it to the document's name, which reruns the checks and flags it for the reviewer, then hands back | — |
+| Expired document | `EXPIRED` | Ask for a valid document; nothing else needs fixing | — |
+| Several problems at once | two or more codes | One message listing all of them | — |
+| "Why was I refused?" | any question about the reasons just sent ("why?", "is this one OK?", "what's wrong with it?"), after `awaiting_fix` or `rejected` | Repeat the recorded reasons with their evidence | — |
+| "Where is my verification?" | status question | Answer from the case state; give no time promise for review | — |
+| New document while in review | image arrives in `ready_for_review` | Treat as a new submission: back to `checking` | — |
+| Not a document | selfie, screenshot, random photo | `NOT_ACCEPTED_TYPE` | — |
+| "How long does review take?" | timing question before or during review | Reviews are usually done within one business day; no promise for a specific case | — |
+| PR card or other non-listed ID | "Can I use my PR card / student card / bank card?" | Not accepted; list the accepted types. | Sam, during testing |
+| Anything else | — | Hand off | — |
