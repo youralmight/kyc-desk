@@ -32,7 +32,7 @@ setInterval(async () => {
 }, 2000);
 </script>`);
 
-function page(me: string, title: string, active: string, state: string, body: H) {
+function page(me: string, title: string, active: string, state: string, body: H, live = true) {
   return html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Maple Wallet Support</title><link rel="stylesheet" href="/public/style.css"></head>
@@ -46,7 +46,7 @@ function page(me: string, title: string, active: string, state: string, body: H)
   <div class="me">${cap(me)}</div>
 </header>
 ${body}
-${poll(state)}
+${live ? poll(state) : ''}
 </body></html>`;
 }
 
@@ -100,7 +100,8 @@ export function inboxPage(me: string, state: string, list: ListItem[], open: Lis
           ${open.owner === me ? '' : html`<form method="post" action="/c/${open.id}/take"><button class="btn">Take over</button></form>`}
           ${open.owner === 'assistant' || !open.account_id ? '' : html`<form method="post" action="/c/${open.id}/handback"><button class="btn">Hand back to assistant</button></form>`}
         </div>
-        ${open.handoff_reason ? html`<a class="addpat" href="/policy">Teach it: update the policy →</a>` : ''}
+        <a class="addpat" href="/c/${open.id}/teach">Teach the assistant from feedback →</a>
+        ${open.handoff_reason ? html`<a class="addpat" href="/policy">Edit policy manually →</a>` : ''}
       </section>
       ${summaries.map((s) => html`<section class="card sys">
         <h3>${s.system}</h3>
@@ -172,4 +173,38 @@ export function policyPage(me: string, state: string, proposals: Proposal[], sec
           <button class="btn small">Save rule</button></form></details>
     </section>
     </div></main>`);
+}
+
+// A proposal is editable and has no effect until staff explicitly approve it.
+export function teachPage(me: string, conversationId: number, fixedReply: string, feedback = '',
+  draft?: { token: string; when_text: string; why: string }, error?: string) {
+  return page(me, 'Teach the assistant', 'inbox', '', html`<main class="policy">
+    <h1>Teach the assistant <span class="muted">Human feedback → AI proposal → human approval</span></h1>
+    <p><a href="/c/${conversationId}">← Back to conversation</a></p>
+    ${error ? html`<div class="error">${error}</div>` : ''}
+    <section class="card">
+      <h2>1. Staff feedback</h2>
+      <p class="muted">Describe a repeatable, harmless off-topic behavior and how it should be handled.
+        Do not include names, account details, documents or other personal data. Existing safety and verification rules stay in force.</p>
+      <form class="secform" method="post" action="/c/${conversationId}/teach">
+        <textarea name="feedback" rows="4" maxlength="1500" required
+          placeholder="Example: A user is joking about being a fictional character, without any genuine verification question. Redirect them to KYC rather than sending the joke to a human.">${feedback}</textarea>
+        <button class="btn primary">Generate candidate rule</button>
+      </form>
+    </section>
+    ${draft ? html`<section class="card">
+      <h2>2. Review candidate <span class="badge">Not active</span></h2>
+      <p class="muted">Check that this is narrow, not already covered, and never blocks legitimate requests or safety hand-offs.</p>
+      <form class="secform" method="post" action="/c/${conversationId}/teach/approve">
+        <input type="hidden" name="token" value="${draft.token}">
+        <label>When to decline</label>
+        <textarea name="when_text" rows="3" maxlength="600" required>${draft.when_text}</textarea>
+        <label>Why</label>
+        <textarea name="why" rows="2" maxlength="600" required>${draft.why}</textarea>
+        <p><b>Fixed reply:</b> ${fixedReply}</p>
+        <button class="btn primary">Approve &amp; add new decline rule</button>
+        <a href="/c/${conversationId}">Discard</a>
+      </form>
+    </section>` : ''}
+  </main>`, false);
 }
