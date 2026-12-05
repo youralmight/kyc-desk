@@ -1,0 +1,202 @@
+import { bus, db, now } from './db.ts';
+
+// Every state change in desk goes through these functions: pages, the API and the channels call them.
+
+export type Actor = { name: string; role: 'staff' | 'assistant' | 'service' | 'desk' };
+export type Conversation = {
+  id: number; account_id: number | null; handle: string | null; owner: string;
+  handoff_reason: string | null; updated_at: string;
+};
+
+export class ActionError extends Error {
+  status: 400 | 403 | 404 | 409;
+  constructor(status: 400 | 403 | 404 | 409, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const HANDOFF_SENTENCE = "I've passed this to a colleague; they'll reply here.";
+
+export function getConversation(id: number) {
+  const c = db.prepare('SELECT * FROM conversations WHERE id = ?').get(id) as Conversation | undefined;
+  if (!c) throw new ActionError(404, `no conversation ${id}`);
+  return c;
+}
+
+function conversationForAccount(accountId: number) {
+  const found = db.prepare('SELECT * FROM conversations WHERE account_id = ?').get(accountId) as Conversation | undefined;
+  if (found) return found;
+  const { lastInsertRowid } = db.prepare(
+    "INSERT INTO conversations (account_id, owner, updated_at) VALUES (?, 'assistant', ?)").run(accountId, now());
+  return getConversation(Number(lastInsertRowid));
+}
+
+function conversationForSender(channel: string, address: string) {
+  const contact = db.prepare('SELECT account_id FROM contacts WHERE channel = ? AND address = ? COLLATE NOCASE')
+    .get(channel, address) as { account_id: number | null } | undefined;
+  if (contact?.account_id) return conversationForAccount(contact.account_id);
+  const handle = `${channel}:${address}`;
+  const found = db.prepare('SELECT * FROM conversations WHERE handle = ?').get(handle) as Conversation | undefined;
+  if (found) return found;
+  const { lastInsertRowid } = db.prepare(
+    "INSERT INTO conversations (handle, owner, handoff_reason, updated_at) VALUES (?, 'unassigned', ?, ?)")
+    .run(handle, 'Unknown sender: no account for this handle', now());
+  return getConversation(Number(lastInsertRowid));
+}
+
+function addMessage(conversationId: number, m: {
+  kind: 'in' | 'out' | 'note' | 'event'; author: string; text: string; channel?: string; address?: string;
+  externalId?: string; attachment?: string; meta?: Record<string, unknown>; deliveryState?: string;
+}) {
+  const at = now();
+  const { lastInsertRowid } = db.prepare(`INSERT INTO messages
+    (conversation_id, kind, channel, address, external_id, author, text, attachment, meta, delivery_state, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    conversationId, m.kind, m.channel ?? null, m.address ?? null, m.externalId ?? null, m.author, m.text,
+    m.attachment ?? null, m.meta ? JSON.stringify(m.meta) : null, m.deliveryState ?? null, at);
+  db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(at, conversationId);
+  return Number(lastInsertRowid);
+}
+
+const event = (conversationId: number, text: string) => addMessage(conversationId, { kind: 'event', author: 'desk', text });
+
+function setOwner(conversationId: number, owner: string, reason: string | null) {
+  db.prepare('UPDATE conversations SET owner = ?, handoff_reason = ?, updated_at = ? WHERE id = ?')
+    .run(owner, reason, now(), conversationId);
+}
+
+// Replies go back the way the customer last wrote; with no inbound yet, to the account's iMessage handle first.
+function queueOut(c: Conversation, author: string, text: string) {
+  const last = db.prepare(`SELECT channel, address FROM messages
+    WHERE conversation_id = ? AND kind = 'in' ORDER BY id DESC LIMIT 1`).get(c.id) as { channel: string; address: string } | undefined;
+  const to = last ?? db.prepare(`SELECT channel, address FROM contacts WHERE account_id = ?
+    ORDER BY channel = 'imessage' DESC LIMIT 1`).get(c.account_id) as { channel: string; address: string } | undefined;
+  if (!to) throw new ActionError(409, `conversation ${c.id} has no address to send to`);
+  const id = addMessage(c.id, { kind: 'out', author, text, channel: to.channel, address: to.address, deliveryState: 'queued' });
+  db.prepare('INSERT INTO outbox (message_id, next_attempt_at) VALUES (?, ?)').run(id, now());
+  bus.emit('outbox');
+  return id;
+}
+
+function transaction<T>(fn: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+// The assistant runs one call at a time per conversation; desk waits for it (a held Keiki turn depends on that).
+const running = new Map<number, Promise<void>>();
+
+function runAssistant(conversationId: number, body: { event: 'message' | 'handback'; message_id?: number }) {
+  const previous = running.get(conversationId) ?? Promise.resolve();
+  const next = previous.then(() => callAssistant(conversationId, body));
+  running.set(conversationId, next);
+  return next;
+}
+
+async function callAssistant(conversationId: number, body: { event: 'message' | 'handback'; message_id?: number }) {
+  if (getConversation(conversationId).owner !== 'assistant') return;
+  const url = process.env.ASSISTANT_URL;
+  if (!url) {
+    handOff({ name: 'desk', role: 'desk' }, conversationId, 'Assistant is off', true);
+    return;
+  }
+  try {
+    const res = await fetch(`${url}/run`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${process.env.ASSISTANT_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ conversation_id: conversationId, ...body }),
+      signal: AbortSignal.timeout(200_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  } catch (e) {
+    console.error(`[assistant] conversation ${conversationId}: ${(e as Error).message}`);
+    if (getConversation(conversationId).owner === 'assistant')
+      handOff({ name: 'desk', role: 'desk' }, conversationId, `Assistant failed: ${(e as Error).message}`, false);
+  }
+}
+
+// Inbound from a channel: store first, then let the assistant work if it owns the conversation.
+export async function receive(input: {
+  channel: 'imessage' | 'email'; address: string; externalId: string; text: string;
+  attachment?: string; meta?: Record<string, unknown>;
+}) {
+  const dup = db.prepare('SELECT id, conversation_id FROM messages WHERE external_id = ?').get(input.externalId) as
+    { id: number; conversation_id: number } | undefined;
+  if (dup) return { duplicate: true, conversationId: dup.conversation_id, messageId: dup.id };
+
+  const c = conversationForSender(input.channel, input.address);
+  const author = c.account_id ? 'customer' : input.address;
+  const messageId = addMessage(c.id, {
+    kind: 'in', author, text: input.text, channel: input.channel, address: input.address,
+    externalId: input.externalId, attachment: input.attachment, meta: input.meta,
+  });
+  bus.emit('inbound', c.id, messageId);
+  if (c.owner === 'assistant') await runAssistant(c.id, { event: 'message', message_id: messageId });
+  return { duplicate: false, conversationId: c.id, messageId };
+}
+
+export function sendMessage(actor: Actor, conversationId: number, text: string) {
+  return transaction(() => {
+    const c = getConversation(conversationId);
+    if (!text.trim()) throw new ActionError(400, 'empty message');
+    if (actor.role === 'assistant' && c.owner !== 'assistant')
+      throw new ActionError(403, `the assistant does not own conversation ${c.id} (owner: ${c.owner})`);
+    if (actor.role === 'staff' && c.owner !== actor.name) {
+      setOwner(c.id, actor.name, null);
+      event(c.id, `${actor.name} took over`);
+    }
+    return queueOut(c, actor.name, text.trim());
+  });
+}
+
+export function addNote(actor: Actor, conversationId: number, text: string) {
+  getConversation(conversationId);
+  if (!text.trim()) throw new ActionError(400, 'empty note');
+  return addMessage(conversationId, { kind: 'note', author: actor.name, text: text.trim() });
+}
+
+export function takeOver(actor: Actor, conversationId: number) {
+  const c = getConversation(conversationId);
+  if (c.owner === actor.name) return;
+  setOwner(c.id, actor.name, null);
+  event(c.id, `${actor.name} took over`);
+}
+
+export function handBack(actor: Actor, conversationId: number) {
+  const c = getConversation(conversationId);
+  if (!c.account_id) throw new ActionError(409, 'an unknown sender stays with a person');
+  if (c.owner === 'assistant') return;
+  setOwner(c.id, 'assistant', null);
+  event(c.id, `${actor.name} handed back to the assistant`);
+  void runAssistant(c.id, { event: 'handback' });
+}
+
+export function handOff(actor: Actor, conversationId: number, reason: string, silent: boolean) {
+  transaction(() => {
+    const c = getConversation(conversationId);
+    if (actor.role === 'assistant' && c.owner !== 'assistant')
+      throw new ActionError(403, `the assistant does not own conversation ${c.id}`);
+    setOwner(c.id, 'unassigned', reason);
+    if (!silent) queueOut(c, 'assistant', HANDOFF_SENTENCE);
+    event(c.id, `${actor.name === 'desk' ? 'Desk' : 'Assistant'} handed off: ${reason}`);
+  });
+}
+
+// A business system writes to the customer: attributed to the person or assistant who acted there; the owner stays.
+export function notify(accountId: number, text: string, author: string) {
+  return transaction(() => queueOut(conversationForAccount(accountId), author, text));
+}
+
+export function addPattern(actor: Actor, p: { system: string; pattern: string; looks_like: string; what_to_do: string }) {
+  if (!p.pattern.trim() || !p.looks_like.trim() || !p.what_to_do.trim()) throw new ActionError(400, 'all fields are required');
+  db.prepare(`INSERT INTO playbook (system, pattern, looks_like, what_to_do, added_by, added_at)
+    VALUES (?, ?, ?, ?, ?, ?)`).run(p.system, p.pattern.trim(), p.looks_like.trim(), p.what_to_do.trim(), actor.name, now());
+}

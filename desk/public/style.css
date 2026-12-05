@@ -57,3 +57,8 @@ table { border-collapse:collapse; width:100%; }
 .add { margin-top:16px; }
 .addform { display:grid; grid-template-columns:auto 1fr 1.4fr 1.4fr auto; gap:10px; }
 .addform input, .addform select { font:inherit; padding:7px 10px; border:1px solid #c9d2dc; border-radius:8px; }
+.error { margin:10px 16px; padding:10px 14px; border-radius:8px; background:var(--badbg); color:var(--bad); font-weight:600; }
+.empty { padding:40px; color:var(--muted); }
+.resend { display:inline; margin-left:6px; } .btn.small { font-size:13px; padding:2px 8px; }
+.actions form { margin:0; }
+.sys .detail { white-space:pre-line; }

@@ -1,23 +1,221 @@
+import { readFileSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
-import { Hono } from 'hono';
-import { conversations, users } from './mock.ts';
-import { inboxPage, playbookPage } from './views.ts';
+import { Hono, type Context } from 'hono';
+import { basicAuth } from 'hono/basic-auth';
+import { HTTPException } from 'hono/http-exception';
+import {
+  ActionError, type Actor, addNote, addPattern, getConversation, handBack, handOff, notify, sendMessage, takeOver,
+} from './actions.ts';
+import { db, filesDir } from './db.ts';
+import { resend, startDelivery } from './delivery.ts';
+import { startEmail } from './email.ts';
+import { keikiRoutes } from './keiki.ts';
+import { seed } from './seed.ts';
+import { inboxPage, type ListItem, type Message, type Pattern, playbookPage, type Summary } from './views.ts';
 
-const app = new Hono();
+// Connected business systems: SYSTEMS='[{"name":"KYC","api":"http://kyc:3000/kyc","web":"/kyc"}]'
+const systems = JSON.parse(process.env.SYSTEMS ?? '[]') as { name: string; api: string; web: string }[];
+const staff = ['sam', 'rita'];
 
-// Mock-up only: the viewer comes from ?as=; HTTP basic auth replaces it.
-const me = (as?: string) => (as && users.includes(as) ? as : 'sam');
+seed();
+
+type Env = { Variables: { actor: Actor } };
+const app = new Hono<Env>();
+
+// Channels and health probes need no login.
+app.route('/', keikiRoutes);
+
+// Assistant and business systems use bearer tokens.
+app.use('/api/*', async (c, next) => {
+  const token = c.req.header('authorization')?.replace(/^Bearer /, '');
+  if (token && token === process.env.ASSISTANT_TOKEN) c.set('actor', { name: 'assistant', role: 'assistant' });
+  else if (token && token === process.env.SERVICE_TOKEN) c.set('actor', { name: 'service', role: 'service' });
+  else return c.json({ error: 'unauthorized' }, 401);
+  await next();
+});
+
+// Staff pages use HTTP basic auth, one login per person.
+app.use('*', async (c, next) => {
+  if (c.req.path.startsWith('/api/')) return next();
+  return basicAuth({
+    verifyUser: (user, password, ctx) => {
+      if (!staff.includes(user) || password !== process.env[`${user.toUpperCase()}_PASSWORD`]) return false;
+      ctx.set('actor', { name: user, role: 'staff' });
+      return true;
+    },
+  })(c, next);
+});
+
+app.onError((e, c) => {
+  if (e instanceof HTTPException) return e.getResponse();
+  if (e instanceof ActionError) return c.json({ error: e.message }, e.status);
+  console.error(e);
+  return c.json({ error: (e as Error).message }, 500);
+});
+
+const role = (c: Context<Env>, ...roles: Actor['role'][]) => {
+  const actor = c.get('actor');
+  if (!roles.includes(actor.role)) throw new ActionError(403, `${actor.role} may not do this`);
+  return actor;
+};
+
+// --- API for the assistant and business systems ---
+
+app.get('/api/conversations/:id', (c) => {
+  role(c, 'assistant');
+  const conv = getConversation(Number(c.req.param('id')));
+  const messages = (db.prepare(`SELECT id, kind, author, text, attachment IS NOT NULL AS has_attachment, created_at
+    FROM messages WHERE conversation_id = ? ORDER BY id`).all(conv.id) as Record<string, unknown>[])
+    .map((m) => ({ ...m, has_attachment: Boolean(m.has_attachment) }));
+  return c.json({ ...conv, messages });
+});
+app.post('/api/conversations/:id/messages', async (c) => {
+  const { text } = await c.req.json<{ text: string }>();
+  return c.json({ id: sendMessage(role(c, 'assistant'), Number(c.req.param('id')), text) });
+});
+app.post('/api/conversations/:id/handoff', async (c) => {
+  const { reason, silent } = await c.req.json<{ reason: string; silent?: boolean }>();
+  handOff(role(c, 'assistant'), Number(c.req.param('id')), reason, Boolean(silent));
+  return c.json({ ok: true });
+});
+app.post('/api/conversations/:id/notes', async (c) => {
+  const { text } = await c.req.json<{ text: string }>();
+  return c.json({ id: addNote(role(c, 'assistant'), Number(c.req.param('id')), text) });
+});
+app.get('/api/playbook', (c) => {
+  role(c, 'assistant');
+  return c.json(db.prepare('SELECT system, pattern, looks_like, what_to_do, added_by FROM playbook ORDER BY id').all());
+});
+app.get('/api/messages/:id/attachment', (c) => {
+  role(c, 'assistant', 'service');
+  const m = db.prepare('SELECT attachment FROM messages WHERE id = ?').get(Number(c.req.param('id'))) as
+    { attachment: string | null } | undefined;
+  if (!m?.attachment) throw new ActionError(404, 'no attachment on this message');
+  return c.body(readFileSync(`${filesDir}/${m.attachment}`), 200, { 'content-type': contentType(m.attachment) });
+});
+app.post('/api/notify', async (c) => {
+  role(c, 'service');
+  const { account_id, text, author } = await c.req.json<{ account_id: number; text: string; author: string }>();
+  return c.json({ id: notify(account_id, text, author) });
+});
+app.get('/api/accounts/:id/images', (c) => {
+  role(c, 'service');
+  return c.json(db.prepare(`SELECT m.id AS message_id, m.created_at FROM messages m
+    JOIN conversations v ON v.id = m.conversation_id
+    WHERE v.account_id = ? AND m.kind = 'in' AND m.attachment IS NOT NULL ORDER BY m.id`).all(Number(c.req.param('id'))));
+});
+
+function contentType(name: string) {
+  const ext = name.split('.').pop()!.toLowerCase();
+  return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', heic: 'image/heic', gif: 'image/gif', webp: 'image/webp' }[ext]
+    ?? 'application/octet-stream';
+}
+
+// --- Staff pages ---
 
 app.use('/public/*', serveStatic({ root: './' }));
-app.use('/files/*', serveStatic({ root: '../demo-cards', rewriteRequestPath: (p) => p.replace(/^\/files/, '') }));
-app.get('/', (c) => c.html(inboxPage(me(c.req.query('as')), conversations, conversations[0])));
-app.get('/c/:id', (c) => {
-  const open = conversations.find((k) => k.id === Number(c.req.param('id')));
-  if (!open) return c.notFound();
-  return c.html(inboxPage(me(c.req.query('as')), conversations, open));
+app.get('/files/:name', (c) => {
+  const name = c.req.param('name');
+  if (name.includes('/') || name.startsWith('.')) throw new ActionError(400, 'bad file name');
+  return c.body(readFileSync(`${filesDir}/${name}`), 200, { 'content-type': contentType(name) });
 });
-app.get('/playbook', (c) => c.html(playbookPage(me(c.req.query('as')))));
 
-const port = Number(process.env.PORT ?? 20040);
+// Changes whenever a message arrives or an owner changes; pages poll it.
+const state = () => {
+  const r = db.prepare(`SELECT (SELECT max(id) FROM messages) AS m, (SELECT max(updated_at) FROM conversations) AS u,
+    (SELECT count(*) FROM playbook) AS p, (SELECT count(*) FROM messages WHERE delivery_state = 'sent') AS s`).get() as Record<string, unknown>;
+  return `${r.m}|${r.u}|${r.p}|${r.s}`;
+};
+app.get('/state', (c) => c.text(state()));
+
+async function summaries(accountId: number): Promise<Summary[]> {
+  const answers = await Promise.all(systems.map(async (s) => {
+    try {
+      const res = await fetch(`${s.api}/api/accounts/${accountId}/summary`, {
+        headers: { authorization: `Bearer ${process.env.SERVICE_TOKEN}` }, signal: AbortSignal.timeout(3000),
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const body = await res.json() as Omit<Summary, 'system' | 'url'> & { path: string };
+      return { ...body, system: s.name, url: `${s.web}${body.path}` };
+    } catch (e) {
+      console.error(`[summary] ${s.name} account ${accountId}: ${(e as Error).message}`);
+      return { system: s.name, account_name: '', title: 'Unavailable', state: '', detail: (e as Error).message, url: s.web };
+    }
+  }));
+  return answers.filter((a) => a !== null);
+}
+
+async function inbox(c: Context<Env>, openId?: number, error?: string) {
+  const rows = db.prepare(`SELECT v.*, (SELECT CASE WHEN attachment IS NOT NULL AND text = '' THEN '[image]' ELSE text END
+      FROM messages WHERE conversation_id = v.id AND kind IN ('in', 'out') ORDER BY id DESC LIMIT 1) AS last,
+    (SELECT count(*) FROM messages WHERE conversation_id = v.id AND delivery_state = 'failed') AS failed
+    FROM conversations v ORDER BY v.updated_at DESC`).all() as (Omit<ListItem, 'name'>)[];
+  const sums = new Map(await Promise.all(rows.filter((r) => r.account_id).map(async (r) =>
+    [r.id, await summaries(r.account_id!)] as const)));
+  const list: ListItem[] = rows.map((r) => ({
+    ...r, name: sums.get(r.id)?.find((s) => s.account_name)?.account_name || r.handle?.replace(/^\w+:/, '') || `Account ${r.account_id}`,
+  }));
+  const open = list.find((r) => r.id === openId) ?? list.find((r) => r.owner === 'unassigned') ?? list[0];
+  const messages = open ? db.prepare(`SELECT m.*, o.last_error FROM messages m LEFT JOIN outbox o ON o.message_id = m.id
+    WHERE m.conversation_id = ? ORDER BY m.id`).all(open.id) as Message[] : [];
+  const handles = open ? (open.account_id
+    ? db.prepare('SELECT channel, address FROM contacts WHERE account_id = ?').all(open.account_id)
+    : [{ channel: open.handle!.split(':')[0], address: open.handle!.replace(/^\w+:/, '') }]) as { channel: string; address: string }[] : [];
+  return c.html(inboxPage(c.get('actor').name, state(), list, open, messages, handles, open ? sums.get(open.id) ?? [] : [], error));
+}
+
+// A failed form action re-renders the page with the reason instead of a JSON error.
+const form = (handler: (c: Context<Env>, id: number) => Promise<void> | void) => async (c: Context<Env>) => {
+  const id = Number(c.req.param('id'));
+  try {
+    await handler(c, id);
+  } catch (e) {
+    if (e instanceof ActionError) return inbox(c, id, e.message);
+    throw e;
+  }
+  return c.redirect(`/c/${id}`, 303);
+};
+
+app.get('/', (c) => inbox(c));
+app.get('/c/:id', (c) => inbox(c, Number(c.req.param('id'))));
+app.get('/a/:accountId', (c) => {
+  const conv = db.prepare('SELECT id FROM conversations WHERE account_id = ?').get(Number(c.req.param('accountId'))) as { id: number } | undefined;
+  return c.redirect(conv ? `/c/${conv.id}` : '/');
+});
+app.post('/c/:id/send', form(async (c, id) => {
+  const body = await c.req.parseBody();
+  const text = String(body.text ?? '');
+  if (body.as === 'note') addNote(c.get('actor'), id, text);
+  else sendMessage(c.get('actor'), id, text);
+}));
+app.post('/c/:id/take', form((c, id) => takeOver(c.get('actor'), id)));
+app.post('/c/:id/handback', form((c, id) => handBack(c.get('actor'), id)));
+app.post('/c/:id/resend/:mid', form((c) => {
+  try {
+    resend(Number(c.req.param('mid')));
+  } catch (e) {
+    throw new ActionError(409, (e as Error).message);
+  }
+}));
+
+const playbookRows = () => db.prepare('SELECT * FROM playbook ORDER BY id').all() as Pattern[];
+app.get('/playbook', (c) => c.html(playbookPage(c.get('actor').name, state(), playbookRows(), systems.map((s) => s.name))));
+app.post('/playbook', async (c) => {
+  const b = await c.req.parseBody();
+  try {
+    addPattern(c.get('actor'), {
+      system: String(b.system), pattern: String(b.pattern ?? ''), looks_like: String(b.looks_like ?? ''), what_to_do: String(b.what_to_do ?? ''),
+    });
+  } catch (e) {
+    if (e instanceof ActionError) return c.html(playbookPage(c.get('actor').name, state(), playbookRows(), systems.map((s) => s.name), e.message));
+    throw e;
+  }
+  return c.redirect('/playbook', 303);
+});
+
+startDelivery();
+startEmail();
+const port = Number(process.env.PORT ?? 3000);
 serve({ fetch: app.fetch, port }, () => console.log(`desk on :${port}`));
