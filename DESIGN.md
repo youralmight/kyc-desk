@@ -92,7 +92,11 @@ person owns the case or the assistant is off, and at the latest 30 s before Keik
 replies after that go out through a notice turn. Keiki's text for a photo is its own model's
 description of the image (`[Attachment …: A computer monitor displaying…]`); desk strips that
 annotation and keeps only what the customer typed, so text in an image never reaches a model as
-text. The demo line reports `channel: 'sms'` (provider blooio); handles are matched on the
+text; in the dashboard playground the annotation comes after the typed text, so strip it wherever it
+starts. The playground sends only `text` and `content`: no attachments (an image arrives as its
+description only, so image flows can't be tested there) and no `messageId` (dedupe on
+`turnId:index` when it is missing). Keiki probes the dispatch URL with HEAD every 30 s; answer
+200 without a login. The demo line reports `channel: 'sms'` (provider blooio); handles are matched on the
 conversation id, which for an Apple ID sender is the email address. Email: desk skips its own
 replies by Message-ID prefix `kyc-desk-` (the id includes the database's seed time, since Gmail
 drops a repeated Message-ID), ignores Inbox mail older than the database, and cuts quoted mail.
