@@ -78,8 +78,9 @@ playbook, and the unknown shrinks.
 
 Build the desk for people first, then put the agent in the loop.
 
-I'm Justice Zhang. On my passport, Yi Zhang. I finish my master's at UBC in June, and I'm looking
-for a team building agents like this: justicezhang.com. Thank you.
+I'm Justice Zhang. On my passport, Yi Zhang. Before UBC, I built LLM systems at BIGO. I'm
+available full-time from next July, and I'm looking for a team building agents like this:
+justicezhang.com. Thank you.
 
 ## If asked
 
