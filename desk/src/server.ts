@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
@@ -12,7 +13,7 @@ import { resend, startDelivery } from './delivery.ts';
 import { startEmail } from './email.ts';
 import { keikiRoutes } from './keiki.ts';
 import { seed } from './seed.ts';
-import { type HandoffRule, inboxPage, type ListItem, type Message, policyPage, type Section, type Summary } from './views.ts';
+import { type HandoffRule, inboxPage, type ListItem, type Message, policyPage, type Section, type Summary, teachPage } from './views.ts';
 
 // Connected business systems: SYSTEMS='[{"name":"KYC","api":"http://kyc:3000/kyc","web":"/kyc"}]'
 const systems = JSON.parse(process.env.SYSTEMS ?? '[]') as { name: string; api: string; web: string }[];
@@ -223,6 +224,69 @@ const policyForm = (handler: (actor: Actor, b: Record<string, string>) => void) 
   }
   return c.redirect(`/policy#${b.code}`, 303);
 };
+
+// Feedback drafts are short-lived, staff-bound and never part of the active policy.
+const TEACH_REPLY = "I can help with identity verification. Please tell me what you need help with.";
+const feedbackDrafts = new Map<string, { actor: string; conversation: number; expires: number }>();
+const teach = (c: Context<Env>, id: number, feedback = '',
+  draft?: { token: string; when_text: string; why: string }, error?: string) => {
+  getConversation(id);
+  return c.html(teachPage(role(c, 'staff').name, id, TEACH_REPLY, feedback, draft, error));
+};
+app.get('/c/:id/teach', (c) => teach(c, Number(c.req.param('id'))));
+app.post('/c/:id/teach', async (c) => {
+  const actor = role(c, 'staff');
+  const id = Number(c.req.param('id'));
+  getConversation(id);
+  const body = await c.req.parseBody();
+  const feedback = String(body.feedback ?? '').trim();
+  if (!feedback || feedback.length > 1500) return teach(c, id, '', undefined, 'Feedback must be 1–1500 characters.');
+  if (!process.env.ASSISTANT_URL || !process.env.ASSISTANT_TOKEN)
+    return teach(c, id, feedback, undefined, 'Assistant is not configured.');
+  try {
+    // Only the staff-authored, generalized feedback is sent, not the customer conversation.
+    const res = await fetch(process.env.ASSISTANT_URL.replace(/\/$/, '') + '/propose-rule', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${process.env.ASSISTANT_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ feedback }), signal: AbortSignal.timeout(35_000),
+    });
+    if (!res.ok) throw new Error('proposal unavailable');
+    const p = await res.json() as { status?: string; when_text?: string; why?: string };
+    if (p.status === 'none') return teach(c, id, feedback, undefined, 'No safe new decline rule was identified. Existing rules remain unchanged.');
+    if (p.status !== 'proposal' || typeof p.when_text !== 'string' || typeof p.why !== 'string' ||
+        !p.when_text.trim() || !p.why.trim() || p.when_text.length > 600 || p.why.length > 600)
+      throw new Error('invalid proposal');
+    const now = Date.now();
+    for (const [token, draft] of feedbackDrafts) if (draft.expires <= now) feedbackDrafts.delete(token);
+    if (feedbackDrafts.size >= 100) return teach(c, id, feedback, undefined, 'Too many pending proposals; try again after they expire.');
+    const token = randomUUID();
+    feedbackDrafts.set(token, { actor: actor.name, conversation: id, expires: now + 15 * 60_000 });
+    return teach(c, id, feedback, { token, when_text: p.when_text, why: p.why });
+  } catch {
+    return teach(c, id, feedback, undefined, 'Could not generate a candidate rule. Active policy is unchanged.');
+  }
+});
+app.post('/c/:id/teach/approve', async (c) => {
+  const actor = role(c, 'staff');
+  const id = Number(c.req.param('id'));
+  getConversation(id);
+  const body = await c.req.parseBody();
+  const token = String(body.token ?? '');
+  const draft = feedbackDrafts.get(token);
+  if (!draft || draft.actor !== actor.name || draft.conversation !== id || draft.expires <= Date.now())
+    return teach(c, id, '', undefined, 'This proposal has expired or is not yours. Generate a new candidate.');
+  const when_text = String(body.when_text ?? '').trim();
+  const why = String(body.why ?? '').trim();
+  if (!when_text || !why || when_text.length > 600 || why.length > 600)
+    return teach(c, id, '', { token, when_text, why }, 'Both fields must be 1–600 characters.');
+  // Allocate a new D-code synchronously: never overwrite an existing rule.
+  const { n } = db.prepare("SELECT coalesce(max(CAST(substr(code, 3) AS INTEGER)), 0) AS n FROM handoff_rules WHERE code LIKE 'D-%'").get() as { n: number };
+  const code = `D-${n + 1}`;
+  saveHandoffRule(actor, { code, when_text, why, action: 'decline', say: TEACH_REPLY });
+  feedbackDrafts.delete(token);
+  addNote(actor, id, `Staff approved new decline rule ${code} from an AI-generated feedback proposal.`);
+  return c.redirect(`/policy#${code}`, 303);
+});
 
 app.get('/policy', (c) => policy(c));
 app.post('/policy/section', policyForm((actor, b) =>
