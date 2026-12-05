@@ -13,6 +13,7 @@ export function seed() {
     ['imessage', process.env.DEMO_IMESSAGE, 1], ['email', process.env.DEMO_EMAIL, 1],
     ['email', 'priya.nair@example.com', 2], ['imessage', '+16045550142', 3],
     ['imessage', '+17785550187', 4], ['email', 'tom.becker@example.com', 5], ['email', 'ana.silva@example.com', 6],
+    ['imessage', process.env.GUEST_IMESSAGE, 7],
   ];
   for (const [channel, address, account] of contacts)
     if (address) db.prepare('INSERT INTO contacts (channel, address, account_id) VALUES (?, ?, ?)').run(channel, address, account);

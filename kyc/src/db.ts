@@ -42,6 +42,7 @@ export function seed() {
     [1, 'Justice Zhang', '1990-01-01', 'unverified'], [2, 'Priya Nair', '1987-04-12', 'unverified'],
     [3, 'Marco Rossi', '1979-11-03', 'unverified'], [4, 'Lena Fischer', '1995-08-21', 'unverified'],
     [5, 'Tom Becker', '1983-02-14', 'verified'], [6, 'Ana Silva', '1992-06-30', 'unverified'],
+    [7, 'Test Guest', '1990-01-01', 'unverified'], // a second tester's line (GUEST_IMESSAGE in desk)
   ];
   for (const a of accounts) db.prepare('INSERT INTO accounts (id, name, dob, status) VALUES (?, ?, ?, ?)').run(...a);
 
