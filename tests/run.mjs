@@ -2,13 +2,14 @@
 // the assistant image on :20042 (rebuild it first), started by tests/start-local.sh (needs OPENROUTER_API_KEY).
 //   docker build -t kyc-assistant:latest -f assistant/Dockerfile . && node tests/run.mjs [scenario-name-substring]
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 const RUN = process.env.RUN ?? '/tmp/kyc-desk-test';
 const HERE = new URL('.', import.meta.url).pathname;
 const DESK_DIR = new URL('../desk', import.meta.url).pathname;
 const LOG = `${RUN}/logs/policy/run-${new Date().toISOString().replace(/[:.]/g, '-')}.log`;
+mkdirSync(`${RUN}/logs/policy`, { recursive: true });
 const DESK = 'http://127.0.0.1:20040';
 const KYC = 'http://127.0.0.1:20041/kyc';
 const ACCOUNT = 1;
