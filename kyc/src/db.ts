@@ -32,19 +32,20 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 export const now = () => new Date().toISOString();
 
-// Account ids are shared with desk's seed (contacts point at them).
+// Account ids are shared with desk's seed (contacts point at them). A test reset restores these values.
+export const ACCOUNTS: [number, string, string, string][] = [
+  [1, 'Justice Zhang', '1990-01-01', 'unverified'], [2, 'Priya Nair', '1987-04-12', 'unverified'],
+  [3, 'Marco Rossi', '1979-11-03', 'unverified'], [4, 'Lena Fischer', '1995-08-21', 'unverified'],
+  [5, 'Tom Becker', '1983-02-14', 'verified'], [6, 'Ana Silva', '1992-06-30', 'unverified'],
+  [7, 'Test Guest', '1990-01-01', 'unverified'], // a second tester's line (GUEST_IMESSAGE in desk)
+];
+
 export function seed() {
   if (db.prepare("SELECT 1 FROM meta WHERE key = 'seeded_at'").get()) return;
   const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   db.exec('BEGIN');
   db.prepare("INSERT INTO meta (key, value) VALUES ('seeded_at', ?)").run(now());
-  const accounts: [number, string, string, string][] = [
-    [1, 'Justice Zhang', '1990-01-01', 'unverified'], [2, 'Priya Nair', '1987-04-12', 'unverified'],
-    [3, 'Marco Rossi', '1979-11-03', 'unverified'], [4, 'Lena Fischer', '1995-08-21', 'unverified'],
-    [5, 'Tom Becker', '1983-02-14', 'verified'], [6, 'Ana Silva', '1992-06-30', 'unverified'],
-    [7, 'Test Guest', '1990-01-01', 'unverified'], // a second tester's line (GUEST_IMESSAGE in desk)
-  ];
-  for (const a of accounts) db.prepare('INSERT INTO accounts (id, name, dob, status) VALUES (?, ?, ?, ?)').run(...a);
+  for (const a of ACCOUNTS) db.prepare('INSERT INTO accounts (id, name, dob, status) VALUES (?, ?, ?, ?)').run(...a);
 
   // Past cases, read and checked by people or the assistant earlier today.
   const cases: [number, string, number, Record<string, string> | null, [string, string, string][]][] = [

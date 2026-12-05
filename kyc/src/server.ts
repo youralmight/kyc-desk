@@ -6,7 +6,7 @@ import { basicAuth } from 'hono/basic-auth';
 import { HTTPException } from 'hono/http-exception';
 import {
   ActionError, type Actor, addSubmission, approve, caseForAccount, changeAccountName, getAccount, getCase, openCase,
-  readDocument, recordFields, reject, requestDocument, requestFix, runChecksAction, sendBack,
+  readDocument, recordFields, reject, requestDocument, requestFix, resetAccount, runChecksAction, sendBack,
 } from './actions.ts';
 import { db, filesDir, seed } from './db.ts';
 import { type AuditRow, auditPage, casePage, casesPage, type ListRow, stateText } from './views.ts';
@@ -64,6 +64,11 @@ app.get('/api/accounts/:id/summary', (c) => {
     detail: failing.map((x) => `${x.code}: ${x.evidence}`).join('\n'),
     path: k ? `/cases/${k.id}` : '/',
   });
+});
+app.post('/api/accounts/:id/reset', (c) => {
+  if (c.get('actor') !== 'service') throw new ActionError(403, 'only desk resets test accounts');
+  resetAccount(Number(c.req.param('id')));
+  return c.json({ ok: true });
 });
 app.get('/api/accounts/:id/case', (c) => {
   person(c);

@@ -60,12 +60,13 @@ async function deliver(r: Row): Promise<boolean> {
   if (inFlight.has(r.message_id)) return false;
   inFlight.add(r.message_id);
   try {
-    const m = db.prepare('SELECT text, meta FROM messages WHERE id = ?').get(r.message_id) as { text: string; meta: string | null };
+    const m = db.prepare('SELECT text, meta, created_at FROM messages WHERE id = ?').get(r.message_id) as { text: string; meta: string | null; created_at: string };
     const meta = JSON.parse(m.meta ?? '{}') as { resends?: number; waitingSince?: string };
     const seed = (db.prepare(`SELECT value FROM meta WHERE key = 'seeded_at'`).get() as { value: string } | undefined)?.value;
     if (!seed) throw new Error('meta.seeded_at is missing: the database was not seeded');
-    // Keys and Message-IDs carry the seed time: a reset database reuses message ids, and Keiki and Gmail drop repeats.
-    const key = `kyc-desk-${seed.replace(/\D/g, '')}-${r.message_id}${meta.resends ? `-r${meta.resends}` : ''}`;
+    // Keys and Message-IDs carry the seed time and the message's own time: a reset database, or a test reset that
+    // deletes a conversation, reuses message ids, and Keiki and Gmail drop repeats.
+    const key = `kyc-desk-${seed.replace(/\D/g, '')}-${r.message_id}-${Date.parse(m.created_at)}${meta.resends ? `-r${meta.resends}` : ''}`;
     const result = r.channel === 'imessage' ? await sendImessage(r.address, m.text, key)
       : r.channel === 'email' ? await sendEmail(r.message_id, r.address, m.text, key)
       : { ok: false as const, retry: false, error: `unknown channel ${r.channel}` };

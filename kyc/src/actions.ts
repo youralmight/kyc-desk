@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import {
   APPROVED, type Check, failing, FRAUD_REJECTION, type Fields, fixMessage, hasTampering, REQUEST_DOCUMENT, runChecks,
 } from './checks.ts';
-import { db, filesDir, now } from './db.ts';
+import { ACCOUNTS, db, filesDir, now } from './db.ts';
 
 // Every state change in kyc goes through these functions: the pages and the API (the assistant) call them.
 
@@ -280,3 +280,17 @@ export const reject = (actor: Actor, caseId: number, reason: string, fraud: bool
   decide(actor, caseId, 'reject', 'rejected', fraud ? FRAUD_REJECTION : `We couldn't verify your account: ${reason}`, { reason, fraud });
 export const sendBack = (actor: Actor, caseId: number, reason: string) =>
   decide(actor, caseId, 'send_back', 'awaiting_fix', `A reviewer looked at your verification and needs one more thing: ${reason}`, { reason });
+
+// Test only (desk's reset phrase): the account back to its seed values, its cases and their audit rows gone.
+export function resetAccount(accountId: number) {
+  const seed = ACCOUNTS.find(([id]) => id === accountId);
+  if (!seed) throw new ActionError(404, `account ${accountId} is not a seed account`);
+  transaction(() => {
+    const cases = 'SELECT id FROM cases WHERE account_id = ?';
+    db.prepare(`DELETE FROM checks WHERE submission_id IN (SELECT id FROM submissions WHERE case_id IN (${cases}))`).run(accountId);
+    db.prepare(`DELETE FROM submissions WHERE case_id IN (${cases})`).run(accountId);
+    db.prepare(`DELETE FROM audit WHERE case_id IN (${cases})`).run(accountId);
+    db.prepare('DELETE FROM cases WHERE account_id = ?').run(accountId);
+    db.prepare('UPDATE accounts SET name = ?, dob = ?, status = ? WHERE id = ?').run(seed[1], seed[2], seed[3], accountId);
+  });
+}

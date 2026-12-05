@@ -128,6 +128,9 @@ export async function receive(input: {
   channel: 'imessage' | 'email'; address: string; externalId: string; text: string;
   attachment?: string; meta?: Record<string, unknown>;
 }) {
+  const phrase = process.env.RESET_PHRASE;
+  if (phrase && input.text.trim() === phrase) return resetTester(input.channel, input.address);
+
   const dup = db.prepare('SELECT id, conversation_id FROM messages WHERE external_id = ?').get(input.externalId) as
     { id: number; conversation_id: number } | undefined;
   if (dup) return { duplicate: true, conversationId: dup.conversation_id, messageId: dup.id };
@@ -214,4 +217,34 @@ export function saveHandoffRule(actor: Actor, r: { code: string; when_text: stri
     ON CONFLICT (code) DO UPDATE SET when_text = excluded.when_text, why = excluded.why, say = excluded.say,
     updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
     .run(r.code, r.when_text.trim(), r.why.trim(), r.say, actor.name, now());
+}
+
+// Test only: a known contact who sends RESET_PHRASE gets their account, cases and conversation back to the
+// start in every connected system. The phrase itself is not stored and never reaches the assistant.
+async function resetTester(channel: string, address: string) {
+  const contact = db.prepare('SELECT account_id FROM contacts WHERE channel = ? AND address = ? COLLATE NOCASE')
+    .get(channel, address) as { account_id: number | null } | undefined;
+  if (!contact?.account_id) return { duplicate: true, conversationId: 0, messageId: 0 };
+  const accountId = contact.account_id;
+  for (const s of JSON.parse(process.env.SYSTEMS ?? '[]') as { name: string; api: string }[]) {
+    const res = await fetch(`${s.api}/api/accounts/${accountId}/reset`, {
+      method: 'POST', headers: { authorization: `Bearer ${process.env.SERVICE_TOKEN}` }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) console.error(`[reset] ${s.name} account ${accountId}: HTTP ${res.status} ${await res.text()}`);
+  }
+  const c = transaction(() => {
+    const handles = (db.prepare('SELECT channel, address FROM contacts WHERE account_id = ?').all(accountId) as
+      { channel: string; address: string }[]).map((h) => `${h.channel}:${h.address}`);
+    const ids = (db.prepare(`SELECT id FROM conversations WHERE account_id = ? OR handle IN (${handles.map(() => '?').join(',') || "''"})`)
+      .all(accountId, ...handles) as { id: number }[]).map((r) => r.id);
+    for (const id of ids) {
+      db.prepare('DELETE FROM outbox WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?)').run(id);
+      db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(id);
+      db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
+    }
+    return conversationForAccount(accountId);
+  });
+  queueOut(c, 'desk', 'Test reset: your account, case and this conversation are back to the start.');
+  console.log(`[reset] account ${accountId} by ${channel}:${address}`);
+  return { duplicate: false, conversationId: c.id, messageId: 0 };
 }
