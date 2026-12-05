@@ -1,0 +1,41 @@
+# Hackathon 2026-12-05. desk = conversation desk, kyc = business system, assistant = eve app.
+# Secrets and the demo handles come from .env (see .env.example).
+services:
+  desk:
+    build: ./desk
+    image: kyc-desk-desk:latest
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      ASSISTANT_URL: http://assistant:3000/eve/v1
+      SYSTEMS: '[{"name":"KYC","api":"http://kyc:3000/kyc","web":"/kyc"}]'
+    ports:
+      - "127.0.0.1:20040:3000"
+    volumes:
+      - ./volumes/desk:/data
+  kyc:
+    build: ./kyc
+    image: kyc-desk-kyc:latest
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      DESK_URL: http://desk:3000
+    ports:
+      - "127.0.0.1:20041:3000"
+    volumes:
+      - ./volumes/kyc:/data
+  assistant:
+    build:
+      context: .
+      dockerfile: assistant/Dockerfile
+    image: kyc-desk-assistant:latest
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      DESK_URL: http://desk:3000
+      KYC_URL: http://kyc:3000/kyc
+    volumes:
+      - ./volumes/assistant:/app/.eve/.workflow-data

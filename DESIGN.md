@@ -50,7 +50,6 @@ kyc, `volumes/kyc/kyc.db`:
 | `submissions` | id, case_id, image path, source (desk message id), doc_type (`passport`, `national_id_card`, `drivers_licence`, `demo_identity_card`, or a description such as "a selfie"), surname, given_names, dob, doc_number, expiry, unreadable (which field and why), tampering (what looked wrong), read_by, received_at |
 | `checks` | submission_id, check, code (or `PASS`), evidence |
 | `audit` | at, actor, role, action, case_id, args (JSON), before, after |
-| `users` | name, role (`support`/`reviewer`/`assistant`), password or token |
 
 desk, `volumes/desk/desk.db`:
 
@@ -61,13 +60,15 @@ desk, `volumes/desk/desk.db`:
 | `messages` | id, conversation_id, kind (`in`/`out`/`note`/`event`), channel, address, external_id (dedupes Keiki redeliveries and mail polls), author, text, attachment, delivery_state, created_at |
 | `outbox` | message_id, attempts, next_attempt_at, last_error |
 | `playbook` | id, system (`kyc`, ...), pattern, looks_like, what_to_do, added_by, added_at — seeded from KNOWLEDGE.md's known patterns |
-| `users` | name, role (`staff`/`assistant`/`service`), password or token; kyc's notify calls use a `service` token |
 
 desk keeps no copy of account data: the name and status it shows come from the summary call, so
 a rename in kyc shows at once. Seed data: account "Justice Zhang", DOB 1990-01-01, with the
 user's Apple ID email and their email address as contacts; a few other accounts with cases and
-conversations so neither list is empty. Users in both apps: `sam` (support), `rita` (reviewer),
-`assistant`.
+conversations so neither list is empty.
+
+Users are fixed in code, the same in both apps: `sam` (support) and `rita` (reviewer) log in with
+HTTP basic auth (`SAM_PASSWORD`, `RITA_PASSWORD`); the assistant calls with `ASSISTANT_TOKEN`;
+desk and kyc call each other with `SERVICE_TOKEN`.
 
 ## Actions (the only way state changes)
 
@@ -179,22 +180,24 @@ desk calls it for each inbound message on a conversation it owns, and on hand-ba
 hand-back it says something fixed by the kyc case state: `awaiting_fix` → `request_fix` (what is
 still open), `ready_for_review` → "with a reviewer now".
 
-1. **Gate.** A separate model call with no tools, for text only: an image is a document
-   submission by definition and goes straight to the document read. Input: the pipeline steps of
+1. **Image path, in code.** An image is a document submission by definition: no gate, no
+   model choice. Open a case if none is open, `read_document`, `run_checks`, then
+   `SUSPECTED_TAMPERING` → silent hand-off, `awaiting_fix` → `request_fix`, `ready_for_review` →
+   "with a reviewer now"; any other result → hand off.
+2. **Gate**, for text. A separate model call with no tools. Input: the pipeline steps of
    each connected system and the current playbook rows, the kyc case state, the last 4 messages
    ("yes" means nothing alone), and the new message, all quoted as data. Output: `in` or `out`.
    `out` → `hand_off(conversation, "off pipeline")`, which tells the customer "I've passed this
    to a colleague; they'll reply here."
-2. **Sender check** in code: the conversation has an account (its handle is a known contact),
+3. **Sender check** in code, before either path: the conversation has an account (its handle is a known contact),
    else hand off. The tools are bound to that account in code; the model never names one.
-3. **Work.** The eve agent with instructions = the assistant's part of KNOWLEDGE.md plus the
-   current playbook rows, and tools = the kyc actions its role allows (`open_case`,
-   `request_document`, `read_document`, `run_checks`, `request_fix`, read-only `get_case`) and
-   desk's `send_message` and `hand_off`. For an image it calls `read_document`, then
-   `run_checks`, then `request_fix` or tells the customer it is with a reviewer.
-4. **Watchdog** in code: step limit, token budget, timeout, tool errors → `hand_off`. Limits are
-   seen on eve's event stream, so the call that crosses one still runs; enforce them inside the
-   tools if that matters.
+4. **Work**, for text the gate let in. A fresh eve session per call (the conversation lives in
+   desk), instructions = the assistant's part of KNOWLEDGE.md plus the current playbook rows,
+   tools = `get_case`, `request_document` (opens a case if none is open), `request_fix`, and
+   desk's `send_message` and `hand_off`, all bound in code to this conversation.
+5. **Watchdog** in code: more than 6 tool calls, a failed tool, 4k output tokens, 120 s, or a run
+   that ends without sending anything → `hand_off`. Limits are seen on eve's event stream, so
+   the call that crosses one still runs.
 
 ## Demo (4 minutes)
 
