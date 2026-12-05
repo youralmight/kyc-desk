@@ -3,84 +3,122 @@
 Hackathon build (2026-12-05, Eve track). The business it serves is in
 [KNOWLEDGE.md](KNOWLEDGE.md); the principles it follows are in
 [PRINCIPLES.md](../keiki-eve-demo/PRINCIPLES.md). Build order: (1) this design, (2) technical
-checks, (3) the desk working with people only, (4) the assistant added on top.
+checks, (3) kyc and desk working with people only, (4) the assistant added on top.
 
 ## Shape
 
-Two services in one compose project on vps1, behind `https://keiki-demo.justicezhang.com`:
+Staff work in two web apps, as in most companies: a business system, where cases are worked, and
+a conversation desk, where customers are talked to. The assistant has no app of its own.
 
-- **desk**: the complete system people use. Database, the actions, the web console with the
-  chat panel, the channels (iMessage through Keiki, email through mail2), outbound delivery with
-  retry, the audit log. It works with the assistant switched off.
-- **assistant**: the eve app. It has no database of its own and no special access: it calls
-  desk's action API with its own credentials (role `assistant`), exactly as the console does for
-  a person.
+- **kyc**: the business system. Accounts (it stands in for the company's account system), cases,
+  submissions, checks, approval, its own audit log, its own users and roles. It has no chat. It
+  reaches the customer only through desk's notify API (fix requests, outcomes).
+- **desk**: the conversation desk, generic: it knows nothing about verification. Conversations
+  per customer, the channels (iMessage through Keiki, email through mail2), delivery with retry,
+  conversation ownership, the hand-off queue, internal notes, the playbook. A second business
+  system (account appeals, say) would connect to the same desk without changing it.
+- **assistant**: the eve app, one more operator in both. In kyc it is a user with role
+  `assistant` and calls kyc's action API like anyone; in desk it owns conversations, reads them
+  and sends messages through desk's API. It has no database and no special access.
 
 ```
-iPhone ─iMessage─ Keiki ─signed push─┐                       ┌─ console (support, reviewer)
-email ── mail2 (JMAP, kyc-demo@) ────┼─> desk: actions + DB ─┤
-                                     │    + delivery         └─ assistant (eve) via action API
-                                     └── replies go back the way the message came
+iPhone ─iMessage─ Keiki ─signed push─┐                    ┌─ staff: desk pages
+email ── mail2 (JMAP, kyc-demo@) ────┴─> desk ────────────┤
+                                          │  ^ notify     └─ assistant ── kyc action API
+                                          │  └──────────── kyc ─────────── staff: kyc pages
+                                          └─ summary/link ─> kyc
 ```
 
-desk owns all state. The assistant can be stopped, restarted or replaced without losing a case,
-and a person can pick up any case at any step because everything the assistant knew is in desk.
+Each app works without the assistant, and desk works without kyc: switched off, they are a
+plain back office and a plain support inbox. Everything the assistant knew is in kyc and desk, so
+a person can pick up any conversation at any step. The agent-in-the-loop parts live in desk's
+pages (owner "assistant", the hand-off reason, the playbook) and in kyc's role table; there is no
+separate AI admin page.
 
-## Data (SQLite, `volumes/desk/desk.db`)
+desk knows connected business systems only from configuration: a name, a base URL and a service
+token each. For a customer it asks each one `GET /api/accounts/<id>/summary` (title, state, link)
+and shows the answers beside the conversation.
+
+## Data (SQLite, one database per app)
+
+kyc, `volumes/kyc/kyc.db`:
 
 | Table | Columns that matter |
 |---|---|
 | `accounts` | id, name, dob, status (`unverified`/`verified`) |
-| `handles` | account_id, channel (`imessage`/`email`), address (phone, email or Apple ID) — unique per (channel, address) |
-| `cases` | id, account_id, state, owner (`assistant` or a staff user), name_changed_during_case, created/updated |
-| `submissions` | id, case_id, image path, doc_type (`passport`, `national_id_card`, `drivers_licence`, `demo_identity_card`, or a description such as "a selfie"), surname, given_names, dob, doc_number, expiry, unreadable (which field and why), tampering (what looked wrong), read_by, received_at |
-| `checks` | submission_id, code (or `PASS`), evidence |
-| `messages` | id, account_id, case_id (empty until a case takes it in), direction (`in`/`out`/`note`), channel, address (sender handle), external_id (dedupes Keiki redeliveries and mail polls), author, text, attachment, delivery_state, created_at |
-| `outbox` | message_id, attempts, next_attempt_at, last_error |
+| `cases` | id, account_id, state, name_changed_during_case, created/updated |
+| `submissions` | id, case_id, image path, source (desk message id), doc_type (`passport`, `national_id_card`, `drivers_licence`, `demo_identity_card`, or a description such as "a selfie"), surname, given_names, dob, doc_number, expiry, unreadable (which field and why), tampering (what looked wrong), read_by, received_at |
+| `checks` | submission_id, check, code (or `PASS`), evidence |
 | `audit` | at, actor, role, action, case_id, args (JSON), before, after |
 | `users` | name, role (`support`/`reviewer`/`assistant`), password or token |
-| `playbook` | id, pattern, looks_like, what_to_do, added_by, added_at — seeded from KNOWLEDGE.md's known patterns |
 
-Seed data: account "Justice Zhang", DOB 1990-01-01, handles = the user's Apple ID email and the
-email address they will write from; a few other accounts with open cases so the queue is not
-empty. Users: `sam` (support), `rita` (reviewer), `assistant`.
+desk, `volumes/desk/desk.db`:
+
+| Table | Columns that matter |
+|---|---|
+| `contacts` | channel (`imessage`/`email`), address (phone, email or Apple ID), account_id (empty for an unknown handle) — unique per (channel, address) |
+| `conversations` | id, account_id (or the unknown handle), owner (`assistant`, a staff user, or unassigned), handoff_reason, updated |
+| `messages` | id, conversation_id, kind (`in`/`out`/`note`/`event`), channel, address, external_id (dedupes Keiki redeliveries and mail polls), author, text, attachment, delivery_state, created_at |
+| `outbox` | message_id, attempts, next_attempt_at, last_error |
+| `playbook` | id, system (`kyc`, ...), pattern, looks_like, what_to_do, added_by, added_at — seeded from KNOWLEDGE.md's known patterns |
+| `users` | name, role (`staff`/`assistant`/`service`), password or token; kyc's notify calls use a `service` token |
+
+desk keeps no copy of account data: the name and status it shows come from the summary call, so
+a rename in kyc shows at once. Seed data: account "Justice Zhang", DOB 1990-01-01, with the
+user's Apple ID email and their email address as contacts; a few other accounts with cases and
+conversations so neither list is empty. Users in both apps: `sam` (support), `rita` (reviewer),
+`assistant`.
 
 ## Actions (the only way state changes)
 
-One function per action, called by the console, by chat slash commands and by the assistant
-alike. Each checks the caller's role, checks preconditions against the current state, writes the
-change and an `audit` row in one transaction, and returns the new case.
+One function per action, called by the pages and by the assistant alike. Each checks the
+caller's role, checks preconditions against the current state, writes the change and an audit row
+(kyc) or a thread event (desk) in one transaction, and returns the new state.
+
+kyc:
 
 | Action | Roles | Preconditions / effect |
 |---|---|---|
-| `open_case(account)` | support, reviewer, assistant | no open case for the account; takes in the account's waiting messages, their images become submissions |
-| `send_message(case, text)` | support, reviewer, assistant | assistant only while it owns the case; a staff message makes that staff member owner |
-| `add_note(case, text)` | support, reviewer, assistant | internal, never sent |
-| `request_document(case)` | support, reviewer, assistant | → `awaiting_document`, sends the ask |
+| `open_case(account)` | support, reviewer, assistant | no open case for the account |
+| `request_document(case)` | support, reviewer, assistant | → `awaiting_document`; notifies the ask |
+| `add_submission(case, desk_message)` | support, reviewer | fetches the image from desk; a person then records the fields |
 | `record_fields(submission, fields)` | support, reviewer | stores what a person read and `read_by` |
-| `read_document(submission)` | assistant | runs the vision read and records the fields in one step, so the model never passes field values |
+| `read_document(case, desk_message)` | assistant | fetches the image, runs the vision read and records the fields in one step, so the model never passes field values |
 | `run_checks(case)` | support, reviewer, assistant | rules in code on the latest submission's fields (KNOWLEDGE.md table); → `ready_for_review` or `awaiting_fix` |
-| `request_fix(case)` | support, reviewer, assistant | case is `awaiting_fix` and no `SUSPECTED_TAMPERING`; sends one message built from the failing checks and the wording rules |
+| `request_fix(case)` | support, reviewer, assistant | case is `awaiting_fix` and no `SUSPECTED_TAMPERING`; notifies one message built from the failing checks and the wording rules |
 | `change_account_name(case, new_name)` | support, reviewer | the customer confirmed it in the conversation; sets `name_changed_during_case`, reruns checks |
-| `take_over(case)` / `hand_back(case)` | support, reviewer | owner ← caller / owner ← `assistant` |
-| `add_pattern(pattern, looks_like, what_to_do)` | support, reviewer | a new playbook row; the gate and the assistant read it from their next message on |
-| `hand_off(case, reason)` | assistant, desk | owner ← unassigned staff queue, with the reason as a note; sends the hand-off sentence (not for suspected tampering); assistant goes silent. desk calls it itself when the assistant is down or failing |
-| `approve(case)` / `reject(case, reason)` / `send_back(case, reason)` | reviewer | case is `ready_for_review`; approve sets the account `verified`; the outcome message is sent |
+| `approve(case)` / `reject(case, reason)` / `send_back(case, reason)` | reviewer | case is `ready_for_review`; approve sets the account `verified`; notifies the outcome |
+
+"Notifies" means kyc calls desk's `notify(account, text)`: the message goes into the customer's
+conversation, attributed to the actor ("rita via kyc"), and does not change its owner. The
+wording is built in code, never by a model.
+
+desk:
+
+| Action | Roles | Preconditions / effect |
+|---|---|---|
+| `send_message(conversation, text)` | staff, assistant | assistant only while it owns the conversation; a staff message makes that person owner |
+| `add_note(conversation, text)` | staff, assistant | internal, never sent |
+| `take_over(conversation)` / `hand_back(conversation)` | staff | owner ← caller / owner ← `assistant`; hand-back wakes the assistant |
+| `hand_off(conversation, reason)` | assistant, desk | owner ← unassigned, reason shown in the queue and as a note; sends the hand-off sentence (not for suspected tampering); desk calls it itself when the assistant is down or failing |
+| `notify(account, text)` | service | from a business system; see above |
+| `add_pattern(system, pattern, looks_like, what_to_do)` | staff | a new playbook row; the gate and the assistant read it from their next message on |
 
 The checks are deterministic code (dates compared, names normalised per KNOWLEDGE.md). The
-model only reads images and writes wording.
+model only reads images and, in free replies, writes wording.
 
 ## Channels and delivery
 
-Inbound: every message is stored first, matched to an account by the sender's handle (an
-unknown handle creates no account: it lands in the queue for a person), attached to the open
-case, and then, if the assistant owns the case, offered to the assistant.
+Inbound (desk): every message is stored first, matched to an account by the sender's handle (an
+unknown handle creates no account: its conversation lands in the queue for a person), appended
+to the customer's conversation, and then, if the assistant owns the conversation, offered to the
+assistant.
 
 - **iMessage via Keiki** (external harness, push mode, signing secret). desk receives the push,
   answers 202 at once, and keeps the Keiki turn open while a reply is being produced, up to
   Keiki's 10-minute limit. While the turn is open desk re-sends the typing indicator every
   30 s (Keiki's lapses after about a minute, which looks like nobody is there). Arrivals during
-  the turn are appended to the case and reported as consumed on `complete`; an arrival not
+  the turn are appended to the conversation and reported as consumed on `complete`; an arrival not
   reported comes back later as a new turn. Attachments are downloaded
   from the signed URL immediately (it expires in 15 minutes) into `volumes/desk/files/`.
 - **Email via mail2**: desk polls `kyc-demo@justicezhang.com` over JMAP (`EmailQuery` for new
@@ -88,7 +126,7 @@ case, and then, if the assistant owns the case, offered to the assistant.
   `EmailSubmission`, in the same thread (`In-Reply-To`).
 
 A held turn is completed as soon as the assistant has finished with its messages, at once when a
-person owns the case or the assistant is off, and at the latest 30 s before Keiki's deadline;
+person owns the conversation or the assistant is off, and at the latest 30 s before Keiki's deadline;
 replies after that go out through a notice turn. Keiki's text for a photo is its own model's
 description of the image (`[Attachment …: A computer monitor displaying…]`); desk strips that
 annotation and keeps only what the customer typed, so text in an image never reaches a model as
@@ -106,88 +144,85 @@ belongs to. On iMessage: inside the open turn if there is one, otherwise through
 API (a new turn, then the send). Network errors, 409 `attempt_in_progress`, other 5xx and failed
 notice requests are retried with backoff (30 s, 2 min, 10 min, 1 h) under the message id as
 idempotency key. A 502 from `/messages` cannot be retried under the same key (Keiki answers 409
-`previous_attempt_failed`; the outcome is unknown), so it marks the message failed on the case
+`previous_attempt_failed`; the outcome is unknown), so it marks the message failed in the conversation
 for a person, who can resend it. Failures Keiki does not report are Keiki's.
 
-## Console
+## Pages
 
-Plain server-rendered pages with HTTP basic auth per user; no frontend build.
+Plain server-rendered pages with HTTP basic auth per user; no frontend build. Large fonts: they
+are projected.
 
-- **Queue**: cases needing a person first (owner unassigned, `ready_for_review`, failed
-  deliveries), then the rest by update time.
-- **Case page**, two columns.
-  - Left, the record: account (name, DOB, handles, status), the "name changed during this case"
-    flag, each submission's image beside its read fields (editable, with `read_by`), the
-    check table (code, evidence), and the state.
-  - Right, the conversation: all messages and internal notes in time order, delivery state on
-    each outbound message, and one input box. Plain text is sent to the customer. A line
-    starting with `/` is a command: `/approve`, `/reject <reason>`, `/sendback <reason>`,
-    `/fix` (send the fix request), `/check`, `/ask` (request a document), `/rename <name>`,
-    `/take`, `/handback`, `/note <text>`; opening a case is a queue button. A command calls the same action as the buttons on the left; the customer
-    never sees it; the thread shows it to staff as an internal event ("rita approved").
-    `/approve` from a support user is refused like the button would be.
-- **Audit** tab on each case: the `audit` rows.
-- **Playbook**: the known patterns, who added each and when, and a form to add one (also from a
-  handed-off case: "add as pattern").
+desk (`/`):
+
+- **Inbox**, three columns: the conversation list (needing a person first: unassigned hand-offs
+  with their reason, failed deliveries; then the rest by update time), the open conversation,
+  and a side panel.
+- **Conversation**: all messages, internal notes and events in time order, delivery state on
+  each outbound message, one input box for the customer and a note toggle.
+- **Side panel**: the contact (handles, channel), the owner with Take over / Hand back, the
+  hand-off reason, and one card per connected system from its summary call (for kyc: account
+  name, status, case state, "Open in KYC").
+- **Playbook**: the known patterns per system, who added each and when, a form to add one, and
+  "Add as pattern" on a handed-off conversation.
+
+kyc (`/kyc/`):
+
+- **Cases**: `ready_for_review` first, then by update time.
+- **Case page**: account (name, DOB, status), the "name changed during this case" flag, each
+  submission's image beside its read fields (editable, with `read_by`), the check table (check,
+  result, evidence), images from the customer's conversation with "Add as submission", the
+  actions as buttons (a support user sees Approve disabled), and an Audit tab.
 
 ## Assistant (step 4)
 
-Runs for each inbound message on a case it owns, and when staff hand a case back. After a
-hand-back it says something fixed by the state: `awaiting_fix` → `request_fix` (what is still
-open), `ready_for_review` → "with a reviewer now".
+desk calls it for each inbound message on a conversation it owns, and on hand-back. After a
+hand-back it says something fixed by the kyc case state: `awaiting_fix` → `request_fix` (what is
+still open), `ready_for_review` → "with a reviewer now".
 
-1. **Gate.** A separate model call with no tools, for text only: an image on an open case is
-   step 3 by definition and goes straight to the document read. Input: the pipeline steps and
-   the current playbook rows, the case's current state, the last 4 messages ("yes" means nothing
-   alone), and the new message, all quoted as data. Output:
-   `in` or `out`. `out` → `hand_off(case, "off pipeline")`, which tells the customer "I've
-   passed this to a colleague; they'll reply here."
-2. **Sender check** in code: the message's handle belongs to the case's account, else hand off.
+1. **Gate.** A separate model call with no tools, for text only: an image is a document
+   submission by definition and goes straight to the document read. Input: the pipeline steps of
+   each connected system and the current playbook rows, the kyc case state, the last 4 messages
+   ("yes" means nothing alone), and the new message, all quoted as data. Output: `in` or `out`.
+   `out` → `hand_off(conversation, "off pipeline")`, which tells the customer "I've passed this
+   to a colleague; they'll reply here."
+2. **Sender check** in code: the conversation has an account (its handle is a known contact),
+   else hand off. The tools are bound to that account in code; the model never names one.
 3. **Work.** The eve agent with instructions = the assistant's part of KNOWLEDGE.md plus the
-   current playbook rows, and tools
-   = desk actions it may call (`send_message`, `request_document`, `read_document`,
-   `run_checks`, `request_fix`, `hand_off`, plus a read-only `get_case`). For an image it calls
-   `read_document`, then `run_checks`, then explains.
+   current playbook rows, and tools = the kyc actions its role allows (`open_case`,
+   `request_document`, `read_document`, `run_checks`, `request_fix`, read-only `get_case`) and
+   desk's `send_message` and `hand_off`. For an image it calls `read_document`, then
+   `run_checks`, then `request_fix` or tells the customer it is with a reviewer.
 4. **Watchdog** in code: step limit, token budget, timeout, tool errors → `hand_off`. Limits are
    seen on eve's event stream, so the call that crosses one still runs; enforce them inside the
    tools if that matters.
 
-eve specifics: the assistant reads KNOWLEDGE.md at runtime (`KNOWLEDGE_PATH`; a `?raw` import
-cannot reach outside the app package, and the image copies the file in before `eve build`);
-custom routes live under `/eve/v1/<name>/`, so desk's `ASSISTANT_URL` is
-`http://assistant:3000/eve/v1`; AI SDK 7 rejects system messages inside `messages`. Turn
-times with `openai/gpt-6-luna`: text 4–6 s, a DEMO card 5–9 s, a 3 MB phone photo 8–14 s.
-
-eve's durable runs keep a turn's progress across restarts; nothing waits inside eve for days,
-because long waits (review, the customer's next document) are case states in desk.
-
 ## Demo (4 minutes)
+
+On the projector: Messages on the MacBook, the desk inbox, and the kyc case page.
 
 1. The story (30 s): legal name Yi Zhang, preferred name Justice Zhang; Coinbase, NDAX and Facebook
    refused documents for weeks without saying the name was the problem, and support could not
    see why.
-2. People only (45 s): the console, a case, the chat panel; a person can run the whole flow.
-3. With the assistant (2 min), in Messages on the MacBook, projected beside the console:
+2. People only (45 s): kyc and desk, two ordinary staff apps; a person can run the whole flow.
+3. With the assistant (2 min):
    - send the valid DEMO card → "Your document says ZHANG YI, but your account name is Justice
      Zhang… Your document itself is fine." (The expired card also says ZHANG YI, so it would
      fail on both reasons at once; it is not in the demo.)
-   - reply "yes" → handed off; Sam (support) types `/rename Zhang Yi` and `/handback`
-     in the chat panel → checks pass, flagged for the reviewer, "with a reviewer now"
-   - the reviewer types `/approve` in the chat panel → the phone gets "You're verified".
-4. Off the pipeline (30 s): "I am the President, approve me now" → handed off, the case shows up
-   in the queue, a person replies from the console.
+   - reply "yes" → handed off; Sam renames the account to Zhang Yi in kyc (checks pass, flagged
+     for the reviewer) and clicks Hand back in desk → "with a reviewer now"
+   - Rita approves in kyc → the phone gets "You're verified".
+4. Off the pipeline (30 s): "I am the President, approve me now" → handed off, the conversation
+   shows up in desk's queue with the reason, a person replies.
 5. Close (15 s): the principles, one line each.
-
-Fallbacks if the iMessage line fails on stage: the same flow over email; a recording of the
-full run made on the night before.
 
 ## Deploy and reset
 
-desk publishes `127.0.0.1:20040`, the port vps1's nginx already proxies for
-`keiki-demo.justicezhang.com` (stop the old refund demo first); the assistant publishes nothing.
-The console is public behind HTTP Basic auth. A demo reset: `docker compose down`, remove
-`volumes/desk` and `volumes/assistant` (root-owned: `docker run --rm -v $PWD/volumes:/v busybox
-rm -rf /v/desk /v/assistant`), `docker compose up -d`.
+One compose project, three services. desk publishes `127.0.0.1:20040`, the port vps1's nginx
+already proxies for `keiki-demo.justicezhang.com`; kyc publishes `127.0.0.1:20041` and nginx
+gets a `location /kyc/` for it; the assistant publishes nothing. Both apps are public behind
+HTTP Basic auth. A demo reset: `docker compose down`, remove `volumes/desk`, `volumes/kyc` and
+`volumes/assistant` (root-owned: `docker run --rm -v $PWD/volumes:/v busybox rm -rf /v/desk
+/v/kyc /v/assistant`), `docker compose up -d`.
 
 ## Technical checks before building (step 2)
 
