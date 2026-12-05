@@ -51,6 +51,7 @@ ${poll(state)}
 }
 
 function bubble(m: Message, customer: string, conversationId: number) {
+  if (m.kind === 'event' && m.author === 'assistant') return html`<div class="event step">${time(m.created_at)} · assistant · ${m.text}</div>`;
   if (m.kind === 'event') return html`<div class="event">${time(m.created_at)} · ${m.text}</div>`;
   const who = m.author === 'customer' ? customer : cap(m.author);
   const bot = m.author.startsWith('assistant');

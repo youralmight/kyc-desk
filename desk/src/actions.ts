@@ -161,6 +161,13 @@ export function sendMessage(actor: Actor, conversationId: number, text: string, 
   });
 }
 
+// One line per assistant step (tool call, input check, watchdog), shown to staff in the timeline, never sent.
+export function addAssistantEvent(conversationId: number, text: string) {
+  getConversation(conversationId);
+  if (!text.trim()) throw new ActionError(400, 'empty event');
+  return addMessage(conversationId, { kind: 'event', author: 'assistant', text: text.trim().slice(0, 300) });
+}
+
 export function addNote(actor: Actor, conversationId: number, text: string) {
   getConversation(conversationId);
   if (!text.trim()) throw new ActionError(400, 'empty note');

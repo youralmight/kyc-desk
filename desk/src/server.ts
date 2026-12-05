@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
 import { HTTPException } from 'hono/http-exception';
 import {
-  ActionError, type Actor, addNote, getConversation, handBack, handOff, notify, saveHandoffRule, savePolicySection, sendMessage, takeOver,
+  ActionError, type Actor, addAssistantEvent, addNote, getConversation, handBack, handOff, notify, saveHandoffRule, savePolicySection, sendMessage, takeOver,
 } from './actions.ts';
 import { db, filesDir } from './db.ts';
 import { resend, startDelivery } from './delivery.ts';
@@ -82,6 +82,11 @@ app.post('/api/conversations/:id/handoff', async (c) => {
 app.post('/api/conversations/:id/notes', async (c) => {
   const { text } = await c.req.json<{ text: string }>();
   return c.json({ id: addNote(role(c, 'assistant'), Number(c.req.param('id')), text) });
+});
+app.post('/api/conversations/:id/events', async (c) => {
+  role(c, 'assistant');
+  const { text } = await c.req.json<{ text: string }>();
+  return c.json({ id: addAssistantEvent(Number(c.req.param('id')), text) });
 });
 app.get('/api/policy', (c) => {
   role(c, 'assistant');

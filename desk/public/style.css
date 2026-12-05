@@ -68,3 +68,4 @@ table { border-collapse:collapse; width:100%; }
 .secform input, .secform textarea, .secform select { font:inherit; font-size:16px; padding:6px 10px; border:1px solid #c9d2dc; border-radius:8px; }
 .secform .code { width:130px; } .secform .title { flex:1; } .secform button { align-self:flex-start; }
 .policy .list td { font-size:16px; vertical-align:top; }
+.event.step { color:var(--botink); background:var(--bot); }
