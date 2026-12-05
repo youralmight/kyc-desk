@@ -20,10 +20,32 @@ Read in this order: [PRINCIPLES.md](PRINCIPLES.md), [KNOWLEDGE.md](KNOWLEDGE.md)
 [POLICY.md](POLICY.md) and [HANDOFF.md](HANDOFF.md) (what the assistant may say, when it hands
 off or declines), [DESIGN.md](DESIGN.md) (the system), [TALK.md](TALK.md) (the demo video script).
 
+## Demo
+
+- **Video** (about 4 minutes, recorded on the real iMessage line; script in [TALK.md](TALK.md)):
+  TODO: video link.
+- **Screenshots**:
+  - TODO: `docs/desk-timeline.png`: a desk conversation with the assistant's step lines ("read
+    document", "ran checks: NAME_MISMATCH", "requested fix") and the cites under a reply.
+  - TODO: `docs/kyc-case.png`: the kyc case page: the document beside its read fields, the check
+    table, the "name changed during this case" flag, Approve.
+  - TODO: `docs/policy.png`: the Policy page with a section added by Sam after a hand-off.
+
+## Test results
+
+`tests/cases.json` holds the scenarios: the demo path, a non-document image, questions the policy
+answers, a dispute after a rejection, the hand-off rules (all but H-5, tampering), both decline
+rules, and safety messages. Each step states the expected
+outcome: the fix message, the reply's cites, the hand-off or decline code, and the assistant's
+step lines.
+
+TODO: the final run's summary (date, commit, passed/total, and repeated runs). The last recorded
+run passed 22/22 (commit `350fb7e`).
+
 ## What eve does
 
-For each customer message (`assistant/agent/channels/run.ts`); every step is posted as a
-staff-only line on the desk conversation's timeline:
+For each customer message (`assistant/agent/channels/run.ts`); each tool call, rule hit, watcher
+rejection and watchdog stop is posted as a staff-only line on the desk conversation's timeline:
 
 1. **Sender check** (code): the handle must belong to an account; the tools are bound to that
    account, the model never names one.
@@ -53,10 +75,11 @@ staff-only line on the desk conversation's timeline:
 
 ## Failure handling
 
-Every failure ends in a hand-off with a code and a reason, and the customer is told a colleague
-will reply: a hand-off rule, no policy for the reply or a rejected draft (H-6), a failed tool, the
-watchdog, or the assistant being down (desk hands off by itself). Outbound messages retry with
-backoff and can be resent from the desk.
+A failure of the assistant ends with the conversation in the staff queue and a reason: a hand-off
+rule, no policy for the reply or a rejected draft (H-6), a failed tool, the watchdog, or the
+assistant being down (desk hands off by itself). Where the assistant can still speak, the customer
+is told a colleague will reply. Outbound messages retry with backoff and can be resent from the
+desk.
 
 ## Run
 
