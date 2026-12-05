@@ -4,7 +4,7 @@ How identity verification (KYC) is worked at Maple Wallet, a fictional consumer 
 written as the people doing it would explain it. It describes the work, not the software: the
 system in [DESIGN.md](DESIGN.md) implements it, and the assistant (the AI agent) may only do
 what this file marks as its part. Anything this file does not describe is unknown and goes to a
-person (principle 4 in [PRINCIPLES.md](../keiki-eve-demo/PRINCIPLES.md)).
+person (principle 4 in [PRINCIPLES.md](PRINCIPLES.md)).
 
 ## Why verification exists
 

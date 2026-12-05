@@ -2,7 +2,7 @@
 
 Hackathon build (2026-12-05, Eve track). The business it serves is in
 [KNOWLEDGE.md](KNOWLEDGE.md); the principles it follows are in
-[PRINCIPLES.md](../keiki-eve-demo/PRINCIPLES.md). Build order: (1) this design, (2) technical
+[PRINCIPLES.md](PRINCIPLES.md). Build order: (1) this design, (2) technical
 checks, (3) kyc and desk working with people only, (4) the assistant added on top.
 
 ## Shape
