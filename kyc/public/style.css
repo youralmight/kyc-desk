@@ -52,3 +52,8 @@ code { font-family:ui-monospace, Menlo, monospace; font-size:15px; }
 .thumbs figcaption { font-size:14px; color:var(--muted); margin-top:4px; }
 code.fail { color:var(--bad); font-weight:700; }
 .flagchip { font-size:13px; padding:2px 8px; border-radius:10px; background:var(--warnbg); color:var(--warn); font-weight:600; }
+.error { margin:12px 0; padding:10px 14px; border-radius:8px; background:var(--badbg); color:var(--bad); font-weight:600; }
+.actions form { margin:0; } .actions .reason { display:flex; gap:6px; align-items:center; } .actions .reason input[name=reason] { width:150px; }
+.older { opacity:.6; } .row h1 { margin-right:auto; } .open select { font:inherit; padding:5px 8px; border:1px solid #c9d2dc; border-radius:8px; }
+.thumbs form { display:inline; }
+.audit td { vertical-align:top; } .audit td div { font-size:16px; overflow-wrap:anywhere; }
