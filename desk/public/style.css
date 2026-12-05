@@ -49,16 +49,22 @@ h1 { font-size:26px; margin:6px 0 14px; } h2 { font-size:20px; margin:0 0 10px; 
 .sys .row { display:flex; gap:10px; align-items:center; } .sys .detail { margin-top:6px; font-size:16px; font-family:ui-monospace, Menlo, monospace; color:var(--bad); }
 .openlink { display:inline-block; margin-top:10px; font-weight:600; }
 
-/* Playbook */
+/* Tables */
 table { border-collapse:collapse; width:100%; }
 .list { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
 .list th { text-align:left; font-size:14px; color:var(--muted); font-weight:600; padding:10px 14px; border-bottom:1px solid var(--line); }
-.list td { padding:12px 14px; border-bottom:1px solid var(--line); } .list tr.new { background:var(--warnbg); }
-.add { margin-top:16px; }
-.addform { display:grid; grid-template-columns:auto 1fr 1.4fr 1.4fr auto; gap:10px; }
-.addform input, .addform select { font:inherit; padding:7px 10px; border:1px solid #c9d2dc; border-radius:8px; }
+.list td { padding:12px 14px; border-bottom:1px solid var(--line); }
 .error { margin:10px 16px; padding:10px 14px; border-radius:8px; background:var(--badbg); color:var(--bad); font-weight:600; }
 .empty { padding:40px; color:var(--muted); }
 .resend { display:inline; margin-left:6px; } .btn.small { font-size:13px; padding:2px 8px; }
 .actions form { margin:0; }
 .sys .detail { white-space:pre-line; }
+.cites { margin-top:6px; display:flex; gap:6px; } .cite { font-family:ui-monospace, Menlo, monospace; font-size:13px; padding:1px 7px; border-radius:8px; background:#fff; border:1px solid #c9c1f0; color:var(--botink); }
+.policy .pcols { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:24px; align-items:start; }
+.policy h2 { margin:6px 0 6px; } .policy p.muted { margin:0 0 12px; }
+.sec { padding:10px 14px; margin-bottom:10px; } .sec summary { cursor:pointer; list-style:none; } .sec .body { margin-top:6px; font-size:16px; }
+.sec.new, .list tr.new { background:var(--warnbg); } .sec code, .policy td code { font-size:15px; color:var(--botink); font-weight:700; }
+.secform { display:flex; flex-direction:column; gap:8px; margin-top:10px; } .secform .row { display:flex; gap:8px; }
+.secform input, .secform textarea, .secform select { font:inherit; font-size:16px; padding:6px 10px; border:1px solid #c9d2dc; border-radius:8px; }
+.secform .code { width:130px; } .secform .title { flex:1; } .secform button { align-self:flex-start; }
+.policy .list td { font-size:16px; vertical-align:top; }

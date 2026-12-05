@@ -190,24 +190,14 @@ Any of these makes the conversation owner a person (the hand-off queue), and the
 On hand-off the assistant tells the customer one fixed sentence, "I've passed this to a
 colleague; they'll reply here.", so nobody is left talking to a wall. The one exception is
 `SUSPECTED_TAMPERING`, where it says nothing. A person decides, replies, and either keeps the
-conversation or hands it back. If the situation will recur, they add it to the playbook as a
-known pattern; that is how the unknown shrinks.
+conversation or hands it back. If the situation will recur, they change the policy (below) so the
+assistant can answer it next time; that is how the unknown shrinks.
 
-## Known patterns
+## What the assistant may say, and when it hands off
 
-These are the starting rows of the playbook for verification. The playbook itself lives in the
-conversation desk, where staff add rows right after handling a hand-off; the gate and the
-assistant read the current playbook.
-
-| Pattern | What it looks like | What to do | Added by |
-|---|---|---|---|
-| Preferred name on the account | `NAME_MISMATCH` with the document's names in a different form (English or preferred name, reversed order already allowed) | Explain; offer the account-name change; on "yes" hand off. Support changes it to the document's name, which reruns the checks and flags it for the reviewer, then hands back | — |
-| Expired document | `EXPIRED` | Ask for a valid document; nothing else needs fixing | — |
-| Several problems at once | two or more codes | One message listing all of them | — |
-| "Why was I refused?" | any question about the reasons just sent ("why?", "is this one OK?", "what's wrong with it?"), after `awaiting_fix` or `rejected` | Repeat the recorded reasons with their evidence | — |
-| "Where is my verification?" | status question | Answer from the case state; give no time promise for review | — |
-| New document while in review | image arrives in `ready_for_review` | Treat as a new submission: back to `checking` | — |
-| Not a document | selfie, screenshot, random photo | `NOT_ACCEPTED_TYPE` | — |
-| "How long does review take?" | timing question before or during review | Reviews are usually done within one business day; no promise for a specific case | — |
-| PR card or other non-listed ID | "Can I use my PR card / student card / bank card?" | Not accepted; list the accepted types. | Sam, during testing |
-| Anything else | — | Hand off | — |
+Not a list of example patterns any more. What the assistant may tell a customer is in
+[POLICY.md](POLICY.md), one section per fact under a fixed code; every reply cites the sections it
+rests on, and a watcher checks each draft against them before it is sent. When it must hand off is
+in [HANDOFF.md](HANDOFF.md). Both seed the desk's Policy page, where staff edit them after
+handling a hand-off: a handled case becomes a changed policy sentence or a hand-off rule, plus a
+test case in `tests/`.

@@ -7,10 +7,11 @@ type H = HtmlEscapedString | Promise<HtmlEscapedString>;
 export type Summary = { system: string; account_name: string; title: string; state: string; detail: string; url: string };
 export type Message = {
   id: number; kind: 'in' | 'out' | 'note' | 'event'; channel: string | null; address: string | null; author: string;
-  text: string; attachment: string | null; delivery_state: string | null; last_error: string | null; created_at: string;
+  text: string; attachment: string | null; meta: string | null; delivery_state: string | null; last_error: string | null; created_at: string;
 };
 export type ListItem = Conversation & { name: string; last: string | null; failed: number };
-export type Pattern = { system: string; pattern: string; looks_like: string; what_to_do: string; added_by: string; added_at: string };
+export type Section = { code: string; system: string; title: string; body: string; updated_by: string; updated_at: string };
+export type HandoffRule = { code: string; when_text: string; why: string; say: string; updated_by: string; updated_at: string };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const time = (iso: string) =>
@@ -40,7 +41,7 @@ function page(me: string, title: string, active: string, state: string, body: H)
   <div class="brand">Maple Wallet <span>· Support desk</span></div>
   <nav>
     <a href="/" class="${active === 'inbox' ? 'on' : ''}">Inbox</a>
-    <a href="/playbook" class="${active === 'playbook' ? 'on' : ''}">Playbook</a>
+    <a href="/policy" class="${active === 'policy' ? 'on' : ''}">Policy</a>
   </nav>
   <div class="me">${cap(me)}</div>
 </header>
@@ -53,12 +54,14 @@ function bubble(m: Message, customer: string, conversationId: number) {
   if (m.kind === 'event') return html`<div class="event">${time(m.created_at)} · ${m.text}</div>`;
   const who = m.author === 'customer' ? customer : cap(m.author);
   const bot = m.author.startsWith('assistant');
+  const cites = (JSON.parse(m.meta ?? '{}') as { cites?: string[] }).cites ?? [];
   return html`<div class="msg ${m.kind} ${bot ? 'bot' : ''}">
     <div class="meta">${m.kind === 'note' ? 'Internal note · ' : ''}${who} · ${time(m.created_at)}${m.channel ? html` · ${m.channel}` : ''}
       ${m.delivery_state ? html`<span class="dl ${m.delivery_state}" title="${m.last_error ?? ''}">${m.delivery_state}</span>` : ''}
       ${m.delivery_state === 'failed' ? html`<form method="post" action="/c/${conversationId}/resend/${m.id}" class="resend"><button class="btn small">Resend</button></form>` : ''}</div>
     ${m.attachment ? html`<a href="/files/${m.attachment}" target="_blank"><img class="att" src="/files/${m.attachment}" alt="attachment"></a>` : ''}
     ${m.text ? html`<div class="text">${m.text}</div>` : ''}
+    ${cites.length ? html`<div class="cites">${cites.map((k) => k === 'CASE' ? html`<span class="cite">CASE</span>` : html`<a class="cite" href="/policy#${k}">${k}</a>`)}</div>` : ''}
   </div>`;
 }
 
@@ -96,7 +99,7 @@ export function inboxPage(me: string, state: string, list: ListItem[], open: Lis
           ${open.owner === me ? '' : html`<form method="post" action="/c/${open.id}/take"><button class="btn">Take over</button></form>`}
           ${open.owner === 'assistant' || !open.account_id ? '' : html`<form method="post" action="/c/${open.id}/handback"><button class="btn">Hand back to assistant</button></form>`}
         </div>
-        ${open.handoff_reason ? html`<a class="addpat" href="/playbook">Add as playbook pattern →</a>` : ''}
+        ${open.handoff_reason ? html`<a class="addpat" href="/policy">Teach it: update the policy →</a>` : ''}
       </section>
       ${summaries.map((s) => html`<section class="card sys">
         <h3>${s.system}</h3>
@@ -116,17 +119,39 @@ export function inboxPage(me: string, state: string, list: ListItem[], open: Lis
   </div>`);
 }
 
-export function playbookPage(me: string, state: string, rows: Pattern[], systems: string[], error?: string) {
-  return page(me, 'Playbook', 'playbook', state, html`<main>
-    <h1>Playbook <span class="muted">what the gate and the assistant treat as known; anything else goes to a person</span></h1>
+const when = (by: string, at: string) => (by === '—' ? 'from POLICY.md' : html`${cap(by)}, ${time(at)}`);
+
+export function policyPage(me: string, state: string, sections: Section[], rules: HandoffRule[], systems: string[], error?: string) {
+  const sectionForm = (p?: Section) => html`<form method="post" action="/policy/section" class="secform">
+    <div class="row"><input name="code" value="${p?.code ?? ''}" placeholder="P-XXX-1" ${p ? raw('readonly') : ''} class="code">
+      <input name="title" value="${p?.title ?? ''}" placeholder="Title" class="title">
+      <select name="system">${systems.map((s) => html`<option ${s === p?.system ? raw('selected') : ''}>${s}</option>`)}</select></div>
+    <textarea name="body" rows="3" placeholder="What the assistant may tell the customer">${p?.body ?? ''}</textarea>
+    <button class="btn small">${p ? 'Save' : 'Add section'}</button></form>`;
+  return page(me, 'Policy', 'policy', state, html`<main class="policy">
+    <h1>Policy <span class="muted">one rule set: the assistant works by it, the watcher checks every reply against it</span></h1>
     ${error ? html`<div class="error">${error}</div>` : ''}
-    <table class="list"><thead><tr><th>System</th><th>Pattern</th><th>What it looks like</th><th>What to do</th><th>Added by</th></tr></thead><tbody>
-    ${rows.map((p) => html`<tr class="${p.added_by !== '—' ? 'new' : ''}"><td><span class="badge">${p.system}</span></td><td><b>${p.pattern}</b></td>
-      <td>${p.looks_like}</td><td>${p.what_to_do}</td><td>${p.added_by === '—' ? '—' : html`${cap(p.added_by)}, ${time(p.added_at)}`}</td></tr>`)}
-    </tbody></table>
-    <section class="card add"><h2>Add a pattern</h2>
-      <form method="post" action="/playbook" class="addform">
-        <select name="system">${systems.map((s) => html`<option>${s}</option>`)}</select>
-        <input name="pattern" placeholder="Pattern"><input name="looks_like" placeholder="What it looks like">
-        <input name="what_to_do" placeholder="What to do"><button class="btn primary">Add</button></form></section></main>`);
+    <div class="pcols">
+    <section>
+      <h2>What the assistant may say</h2>
+      <p class="muted">Every reply cites the sections it rests on (or CASE for the customer's own case). A reply nothing here supports is not sent: H-6.</p>
+      ${sections.map((p) => html`<details class="card sec ${p.updated_by !== '—' ? 'new' : ''}" id="${p.code}">
+        <summary><code>${p.code}</code> <b>${p.title}</b> <span class="badge">${p.system}</span> <span class="muted">${when(p.updated_by, p.updated_at)}</span>
+          <div class="body">${p.body}</div></summary>
+        ${sectionForm(p)}</details>`)}
+      <details class="card"><summary><b>+ Add a section</b></summary>${sectionForm()}</details>
+    </section>
+    <section>
+      <h2>When it hands off to a person</h2>
+      <table class="list"><thead><tr><th>Code</th><th>When</th><th>Why a person</th><th>Says</th><th>Changed</th></tr></thead><tbody>
+      ${rules.map((r) => html`<tr id="${r.code}" class="${r.updated_by !== '—' ? 'new' : ''}"><td><code>${r.code}</code></td><td>${r.when_text}</td><td>${r.why}</td>
+        <td>${r.say === 'sentence' ? 'hand-off sentence' : 'nothing'}</td><td class="muted">${when(r.updated_by, r.updated_at)}</td></tr>`)}
+      </tbody></table>
+      <details class="card"><summary><b>+ Add or change a hand-off rule</b></summary>
+        <form method="post" action="/policy/handoff" class="secform">
+          <div class="row"><input name="code" placeholder="H-7" class="code"><select name="say"><option value="sentence">hand-off sentence</option><option value="nothing">say nothing</option></select></div>
+          <input name="when_text" placeholder="When"><input name="why" placeholder="Why a person">
+          <button class="btn small">Save rule</button></form></details>
+    </section>
+    </div></main>`);
 }

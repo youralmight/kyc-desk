@@ -67,13 +67,13 @@ function setOwner(conversationId: number, owner: string, reason: string | null) 
 }
 
 // Replies go back the way the customer last wrote; with no inbound yet, to the account's iMessage handle first.
-function queueOut(c: Conversation, author: string, text: string) {
+function queueOut(c: Conversation, author: string, text: string, meta?: Record<string, unknown>) {
   const last = db.prepare(`SELECT channel, address FROM messages
     WHERE conversation_id = ? AND kind = 'in' ORDER BY id DESC LIMIT 1`).get(c.id) as { channel: string; address: string } | undefined;
   const to = last ?? db.prepare(`SELECT channel, address FROM contacts WHERE account_id = ?
     ORDER BY channel = 'imessage' DESC LIMIT 1`).get(c.account_id) as { channel: string; address: string } | undefined;
   if (!to) throw new ActionError(409, `conversation ${c.id} has no address to send to`);
-  const id = addMessage(c.id, { kind: 'out', author, text, channel: to.channel, address: to.address, deliveryState: 'queued' });
+  const id = addMessage(c.id, { kind: 'out', author, text, channel: to.channel, address: to.address, deliveryState: 'queued', meta });
   db.prepare('INSERT INTO outbox (message_id, next_attempt_at) VALUES (?, ?)').run(id, now());
   bus.emit('outbox');
   return id;
@@ -143,7 +143,8 @@ export async function receive(input: {
   return { duplicate: false, conversationId: c.id, messageId };
 }
 
-export function sendMessage(actor: Actor, conversationId: number, text: string) {
+// cites: the policy codes (or 'CASE') an assistant reply rests on, shown to staff.
+export function sendMessage(actor: Actor, conversationId: number, text: string, cites?: string[]) {
   return transaction(() => {
     const c = getConversation(conversationId);
     if (!text.trim()) throw new ActionError(400, 'empty message');
@@ -153,7 +154,7 @@ export function sendMessage(actor: Actor, conversationId: number, text: string) 
       setOwner(c.id, actor.name, null);
       event(c.id, `${actor.name} took over`);
     }
-    return queueOut(c, actor.name, text.trim());
+    return queueOut(c, actor.name, text.trim(), cites?.length ? { cites } : undefined);
   });
 }
 
@@ -195,8 +196,22 @@ export function notify(accountId: number, text: string, author: string) {
   return transaction(() => queueOut(conversationForAccount(accountId), author, text));
 }
 
-export function addPattern(actor: Actor, p: { system: string; pattern: string; looks_like: string; what_to_do: string }) {
-  if (!p.pattern.trim() || !p.looks_like.trim() || !p.what_to_do.trim()) throw new ActionError(400, 'all fields are required');
-  db.prepare(`INSERT INTO playbook (system, pattern, looks_like, what_to_do, added_by, added_at)
-    VALUES (?, ?, ?, ?, ?, ?)`).run(p.system, p.pattern.trim(), p.looks_like.trim(), p.what_to_do.trim(), actor.name, now());
+// Staff edit the rules in place; each section and rule shows who changed it last.
+export function savePolicySection(actor: Actor, p: { code: string; system: string; title: string; body: string }) {
+  if (!/^P-[A-Z]+-\d+$/.test(p.code)) throw new ActionError(400, 'a policy code looks like P-DOC-1');
+  if (!p.title.trim() || !p.body.trim()) throw new ActionError(400, 'title and text are required');
+  db.prepare(`INSERT INTO policy (code, system, title, body, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (code) DO UPDATE SET system = excluded.system, title = excluded.title, body = excluded.body,
+    updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
+    .run(p.code, p.system, p.title.trim(), p.body.trim(), actor.name, now());
+}
+
+export function saveHandoffRule(actor: Actor, r: { code: string; when_text: string; why: string; say: string }) {
+  if (!/^H-\d+$/.test(r.code)) throw new ActionError(400, 'a hand-off code looks like H-7');
+  if (!r.when_text.trim() || !r.why.trim()) throw new ActionError(400, 'when and why are required');
+  if (r.say !== 'sentence' && r.say !== 'nothing') throw new ActionError(400, "say is 'sentence' or 'nothing'");
+  db.prepare(`INSERT INTO handoff_rules (code, when_text, why, say, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (code) DO UPDATE SET when_text = excluded.when_text, why = excluded.why, say = excluded.say,
+    updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
+    .run(r.code, r.when_text.trim(), r.why.trim(), r.say, actor.name, now());
 }

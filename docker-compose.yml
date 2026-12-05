@@ -2,7 +2,9 @@
 # Secrets and the demo handles come from .env (see .env.example).
 services:
   desk:
-    build: ./desk
+    build:
+      context: .
+      dockerfile: desk/Dockerfile
     image: kyc-desk-desk:latest
     restart: unless-stopped
     init: true

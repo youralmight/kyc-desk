@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { db, now } from './db.ts';
 
-// A fresh database gets the demo's contacts, a few past conversations and the starting playbook.
+// A fresh database gets the demo's contacts, a few past conversations and the rules (POLICY.md, HANDOFF.md).
 export function seed() {
   if (db.prepare("SELECT 1 FROM meta WHERE key = 'seeded_at'").get()) return;
   const at = now();
@@ -35,19 +36,17 @@ export function seed() {
     minutes -= 20;
   }
 
-  const playbook: [string, string, string, string][] = [
-    ['Preferred name on the account', "NAME_MISMATCH with the document's names in a different form (English or preferred name, reversed order already allowed)", 'Explain; offer the account-name change; on "yes" hand off. Support changes it to the document\'s name, which reruns the checks and flags it for the reviewer, then hands back', '—'],
-    ['Expired document', 'EXPIRED', 'Ask for a valid document; nothing else needs fixing', '—'],
-    ['Several problems at once', 'two or more codes', 'One message listing all of them', '—'],
-    ['"Why was I refused?"', 'any question about the reasons just sent ("why?", "is this one OK?", "what\'s wrong with it?"), after awaiting_fix or rejected', 'Repeat the recorded reasons with their evidence', '—'],
-    ['"Where is my verification?"', 'status question', 'Answer from the case state; give no time promise for review', '—'],
-    ['New document while in review', 'image arrives in ready_for_review', 'Treat as a new submission: back to checking', '—'],
-    ['Not a document', 'selfie, screenshot, random photo', 'NOT_ACCEPTED_TYPE', '—'],
-    ['"How long does review take?"', 'timing question before or during review', 'Reviews are usually done within one business day; no promise for a specific case', '—'],
-    ['PR card or other non-listed ID', '"Can I use my PR card / student card / bank card?"', 'Not accepted; list the accepted types.', 'sam'],
-  ];
-  for (const [pattern, looksLike, whatToDo, addedBy] of playbook)
-    db.prepare(`INSERT INTO playbook (system, pattern, looks_like, what_to_do, added_by, added_at)
-      VALUES ('KYC', ?, ?, ?, ?, ?)`).run(pattern, looksLike, whatToDo, addedBy, addedBy === '—' ? at : ago(90));
+  // The rules come from the repo's POLICY.md and HANDOFF.md; P-DOC-1's PR-card sentence was Sam's, after a hand-off.
+  const dir = process.env.POLICY_DIR ?? '..';
+  const policy = readFileSync(`${dir}/POLICY.md`, 'utf8');
+  for (const m of policy.matchAll(/^## (P-\S+) (.+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)) {
+    const sam = m[1] === 'P-DOC-1';
+    db.prepare("INSERT INTO policy (code, system, title, body, updated_by, updated_at) VALUES (?, 'KYC', ?, ?, ?, ?)")
+      .run(m[1], m[2].trim(), m[3].trim(), sam ? 'sam' : '—', sam ? ago(90) : at);
+  }
+  const handoff = readFileSync(`${dir}/HANDOFF.md`, 'utf8');
+  for (const m of handoff.matchAll(/^\| (H-\d+) \| (.+?) \| (.+?) \| (sentence|nothing) \|$/gm))
+    db.prepare("INSERT INTO handoff_rules (code, when_text, why, say, updated_by, updated_at) VALUES (?, ?, ?, ?, '—', ?)")
+      .run(m[1], m[2], m[3], m[4], at);
   db.exec('COMMIT');
 }

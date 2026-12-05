@@ -37,9 +37,13 @@ CREATE TABLE IF NOT EXISTS outbox (
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TEXT NOT NULL,
   last_error TEXT);
-CREATE TABLE IF NOT EXISTS playbook (
-  id INTEGER PRIMARY KEY, system TEXT NOT NULL, pattern TEXT NOT NULL, looks_like TEXT NOT NULL,
-  what_to_do TEXT NOT NULL, added_by TEXT NOT NULL, added_at TEXT NOT NULL);
+-- The rules the assistant works by and the watcher checks against (POLICY.md, HANDOFF.md).
+CREATE TABLE IF NOT EXISTS policy (
+  code TEXT PRIMARY KEY, system TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+  updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS handoff_rules (
+  code TEXT PRIMARY KEY, when_text TEXT NOT NULL, why TEXT NOT NULL, say TEXT NOT NULL,
+  updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
 `);
 
 // 'inbound' (conversationId, messageId) after an inbound message is stored;

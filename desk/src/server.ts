@@ -5,14 +5,14 @@ import { Hono, type Context } from 'hono';
 import { basicAuth } from 'hono/basic-auth';
 import { HTTPException } from 'hono/http-exception';
 import {
-  ActionError, type Actor, addNote, addPattern, getConversation, handBack, handOff, notify, sendMessage, takeOver,
+  ActionError, type Actor, addNote, getConversation, handBack, handOff, notify, saveHandoffRule, savePolicySection, sendMessage, takeOver,
 } from './actions.ts';
 import { db, filesDir } from './db.ts';
 import { resend, startDelivery } from './delivery.ts';
 import { startEmail } from './email.ts';
 import { keikiRoutes } from './keiki.ts';
 import { seed } from './seed.ts';
-import { inboxPage, type ListItem, type Message, type Pattern, playbookPage, type Summary } from './views.ts';
+import { type HandoffRule, inboxPage, type ListItem, type Message, policyPage, type Section, type Summary } from './views.ts';
 
 // Connected business systems: SYSTEMS='[{"name":"KYC","api":"http://kyc:3000/kyc","web":"/kyc"}]'
 const systems = JSON.parse(process.env.SYSTEMS ?? '[]') as { name: string; api: string; web: string }[];
@@ -71,8 +71,8 @@ app.get('/api/conversations/:id', (c) => {
   return c.json({ ...conv, messages });
 });
 app.post('/api/conversations/:id/messages', async (c) => {
-  const { text } = await c.req.json<{ text: string }>();
-  return c.json({ id: sendMessage(role(c, 'assistant'), Number(c.req.param('id')), text) });
+  const { text, cites } = await c.req.json<{ text: string; cites?: string[] }>();
+  return c.json({ id: sendMessage(role(c, 'assistant'), Number(c.req.param('id')), text, cites) });
 });
 app.post('/api/conversations/:id/handoff', async (c) => {
   const { reason, silent } = await c.req.json<{ reason: string; silent?: boolean }>();
@@ -83,9 +83,9 @@ app.post('/api/conversations/:id/notes', async (c) => {
   const { text } = await c.req.json<{ text: string }>();
   return c.json({ id: addNote(role(c, 'assistant'), Number(c.req.param('id')), text) });
 });
-app.get('/api/playbook', (c) => {
+app.get('/api/policy', (c) => {
   role(c, 'assistant');
-  return c.json(db.prepare('SELECT system, pattern, looks_like, what_to_do, added_by FROM playbook ORDER BY id').all());
+  return c.json({ sections: sections(), handoffs: handoffRules() });
 });
 app.get('/api/messages/:id/attachment', (c) => {
   role(c, 'assistant', 'service');
@@ -124,7 +124,7 @@ app.get('/files/:name', (c) => {
 // Changes whenever a message arrives or an owner changes; pages poll it.
 const state = () => {
   const r = db.prepare(`SELECT (SELECT max(id) FROM messages) AS m, (SELECT max(updated_at) FROM conversations) AS u,
-    (SELECT count(*) FROM playbook) AS p, (SELECT count(*) FROM messages WHERE delivery_state = 'sent') AS s`).get() as Record<string, unknown>;
+    (SELECT max(updated_at) FROM policy) || (SELECT max(updated_at) FROM handoff_rules) AS p, (SELECT count(*) FROM messages WHERE delivery_state = 'sent') AS s`).get() as Record<string, unknown>;
   return `${r.m}|${r.u}|${r.p}|${r.s}`;
 };
 app.get('/state', (c) => c.text(state()));
@@ -200,20 +200,30 @@ app.post('/c/:id/resend/:mid', form((c) => {
   }
 }));
 
-const playbookRows = () => db.prepare('SELECT * FROM playbook ORDER BY id').all() as Pattern[];
-app.get('/playbook', (c) => c.html(playbookPage(c.get('actor').name, state(), playbookRows(), systems.map((s) => s.name))));
-app.post('/playbook', async (c) => {
-  const b = await c.req.parseBody();
+const sections = () => db.prepare('SELECT * FROM policy ORDER BY rowid').all() as Section[];
+const handoffRules = () => (db.prepare('SELECT * FROM handoff_rules').all() as HandoffRule[])
+  .sort((a, b) => Number(a.code.slice(2)) - Number(b.code.slice(2)));
+const policy = (c: Context<Env>, error?: string) =>
+  c.html(policyPage(c.get('actor').name, state(), sections(), handoffRules(), systems.map((s) => s.name), error));
+
+// A failed edit re-renders the Policy page with the reason.
+const policyForm = (handler: (actor: Actor, b: Record<string, string>) => void) => async (c: Context<Env>) => {
+  const raw = await c.req.parseBody();
+  const b = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)]));
   try {
-    addPattern(c.get('actor'), {
-      system: String(b.system), pattern: String(b.pattern ?? ''), looks_like: String(b.looks_like ?? ''), what_to_do: String(b.what_to_do ?? ''),
-    });
+    handler(c.get('actor'), b);
   } catch (e) {
-    if (e instanceof ActionError) return c.html(playbookPage(c.get('actor').name, state(), playbookRows(), systems.map((s) => s.name), e.message));
+    if (e instanceof ActionError) return policy(c, e.message);
     throw e;
   }
-  return c.redirect('/playbook', 303);
-});
+  return c.redirect(`/policy#${b.code}`, 303);
+};
+
+app.get('/policy', (c) => policy(c));
+app.post('/policy/section', policyForm((actor, b) =>
+  savePolicySection(actor, { code: b.code.trim(), system: b.system, title: b.title ?? '', body: b.body ?? '' })));
+app.post('/policy/handoff', policyForm((actor, b) =>
+  saveHandoffRule(actor, { code: b.code.trim(), when_text: b.when_text ?? '', why: b.why ?? '', say: b.say })));
 
 startDelivery();
 startEmail();
