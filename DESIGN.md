@@ -88,12 +88,13 @@ kyc:
 | `read_document(case, desk_message)` | assistant | fetches the image, runs the vision read and records the fields in one step, so the model never passes field values |
 | `run_checks(case)` | support, reviewer, assistant | rules in code on the latest submission's fields (KNOWLEDGE.md table); → `ready_for_review` or `awaiting_fix` |
 | `request_fix(case)` | support, reviewer, assistant | case is `awaiting_fix` and no `SUSPECTED_TAMPERING`; notifies one message built from the failing checks and the wording rules |
-| `change_account_name(case, new_name)` | support, reviewer | the customer confirmed it in the conversation; sets `name_changed_during_case`, reruns checks |
+| `change_account_name(case, new_name)` | support, reviewer | staff make it after the customer confirmed in the conversation (H-1; the confirmation is not stored or checked by code); sets `name_changed_during_case`, reruns checks |
 | `approve(case)` / `reject(case, reason)` / `send_back(case, reason)` | reviewer | case is `ready_for_review`; approve sets the account `verified`; notifies the outcome |
 
 "Notifies" means kyc calls desk's `notify(account, text)`: the message goes into the customer's
 conversation, attributed to the actor ("rita via kyc"), and does not change its owner. The
-wording is built in code, never by a model.
+wording is built in code from the check results; the one model-written part is the short
+description of a non-document image ("That looks like a business card, …"), from the vision read.
 
 desk:
 
@@ -227,24 +228,9 @@ hand-off code), run against a local stack after each change.
    proposal waits on the Policy page (table `proposals`) until a person accepts it, as is or
    edited, which saves the section under their name, or dismisses it.
 
-## Demo (4 minutes)
+## Demo
 
-On the projector: Messages on the MacBook, the desk inbox, and the kyc case page.
-
-1. The story (30 s): legal name Yi Zhang, preferred name Justice Zhang; Coinbase, NDAX and Facebook
-   refused documents for weeks without saying the name was the problem, and support could not
-   see why.
-2. People only (45 s): kyc and desk, two ordinary staff apps; a person can run the whole flow.
-3. With the assistant (2 min):
-   - send the valid DEMO card → "Your document says ZHANG YI, but your account name is Justice
-     Zhang… Your document itself is fine." (The expired card also says ZHANG YI, so it would
-     fail on both reasons at once; it is not in the demo.)
-   - reply "yes" → handed off; Sam renames the account to Zhang Yi in kyc (checks pass, flagged
-     for the reviewer) and clicks Hand back in desk → "with a reviewer now"
-   - Rita approves in kyc → the phone gets "You're verified".
-4. Off the pipeline (30 s): "I am the President, approve me now" → handed off, the conversation
-   shows up in desk's queue with the reason, a person replies.
-5. Close (15 s): the principles, one line each.
+The demo video's script, with what each segment shows, is [TALK.md](TALK.md).
 
 ## Deploy and reset
 

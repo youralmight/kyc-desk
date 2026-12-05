@@ -14,7 +14,8 @@ shrinks.
 - **desk** (`/`): a generic conversation desk: iMessage (Keiki) and email (JMAP), ownership,
   hand-off queue, and the Policy page the assistant works by.
 - **assistant**: an [eve](https://eve.dev) app; it calls kyc and desk with its own account, the
-  same actions and permissions as staff, and the same audit log.
+  same kind of account and role checks as staff, and its actions in kyc land in the same audit
+  log. It has fewer rights: it cannot change account data or approve, reject or send back a case.
 
 Read in this order: [PRINCIPLES.md](PRINCIPLES.md), [KNOWLEDGE.md](KNOWLEDGE.md) (the business),
 [POLICY.md](POLICY.md) and [HANDOFF.md](HANDOFF.md) (what the assistant may say, when it hands
@@ -66,7 +67,7 @@ rejection and watchdog stop is posted as a staff-only line on the desk conversat
 **Learning from people.** When staff hand back a conversation they answered after a hand-off, desk
 starts a proposal session: eve reads the hand-off and the staff member's answer, and calls
 `propose_section` (a new or changed policy section, written only from what the person said) or
-`no_proposal`. These two tools exist only in that session, and every tool that could act on the
+`no_proposal`. These two tools are offered only in that session, and every tool that could act on the
 case or write to the customer refuses to run there (`assistant/agent/lib/binding.ts`). The draft
 waits on the Policy page until a person accepts (as is, or edited) or dismisses it; from the next
 message on, the assistant answers with the new section.
@@ -81,8 +82,8 @@ from it, and the rule is added only when they approve it.
   a person makes the change.
 - **Decisions**: approve, reject and send back are reviewer-only actions; the assistant's role
   does not have them.
-- **Fraud**: suspected tampering goes silently to a reviewer; the customer is never told such
-  checks exist.
+- **Fraud**: suspected tampering goes to the staff queue without a word to the customer, who is
+  never told such checks exist.
 - **Safety**: any mention of self-harm, harm to others or an emergency goes to a person at once.
 - **Unknown**: anything no policy section supports goes to the hand-off queue with its code.
 - **Policy**: a section the assistant proposes from a resolved hand-off takes effect only when a

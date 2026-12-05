@@ -16,16 +16,18 @@ take over at any step.
 
 Hand the agent the steps humans already perform routinely, and widen its scope step by step.
 
-## 3. Off-pipeline means hand off
+## 3. Known situations are listed; the rest is decided by the policy
 
-A separate gate model runs before the working agent and answers one question: is this
-message still inside the pipeline, given the pipeline definition and the conversation's
-current step? "Out of control" is defined by the pipeline, not left to the model's own idea
-of it. The gate has no tools and returns only in-control / out-of-control; the customer's text
-is passed to it as data. Out of control goes to a human, not to the working agent.
+A separate check runs before the working agent: a model call with no tools that compares the
+message, passed as data, with a short explicit list of rules (HANDOFF.md). Hand-off rules send
+it to a person: a confirmed change to account data, a dispute, a request for a person, a risk to
+someone's safety (which wins over every other rule, however absurd the message). Decline rules
+answer known requests that grant nothing with a fixed reply no model writes: claims of authority
+("I am the president") and instructions to the assistant. Everything else goes to the working
+agent, whose replies must cite the policy; a reply nothing supports goes to a person (H-6).
 
-Injection, impersonation ("I am the president"), scams and nonsense need no attack
-detection: they match no pipeline step, so they fall out.
+Injection, impersonation and nonsense need no attack detector: a claim or an instruction grants
+nothing, because authority comes from the system (5).
 
 ## 4. Unknown goes to a human; shrink the unknown
 

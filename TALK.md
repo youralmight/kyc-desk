@@ -1,4 +1,4 @@
-# Video: "Unknown goes to a person" (about 4 minutes 20 seconds)
+# Video: "Unknown goes to a person" (about 4½ minutes)
 
 The submitted demo video; there is no live talk. Voice-over by Justice Zhang over a screen
 recording. Cues in \[brackets\]: "phone" is Messages on the MacBook (same iMessage account),
@@ -92,8 +92,8 @@ Nothing in the policy covers this, so the agent doesn't guess: it hands off.
 
 Sam answers the customer and hands the conversation back. Now eve learns from what Sam did: it
 reads the hand-off and Sam's answer, and drafts a policy section from it, with only what Sam said.
-In that session eve has exactly two tools, propose a section or say no change is needed; it can't
-touch the case or write to the customer.
+In that session only two of eve's tools can do anything, propose a section or say no change is
+needed; every tool that touches the case or writes to the customer refuses to run there.
 
 \[desk: Policy page, the proposal with "From this conversation: …"; Accept\]
 
@@ -112,7 +112,7 @@ the rule; a person approves it. The unknown shrinks.
 cartoon character, with no verification question: redirect them instead of sending them to a
 person"; Generate candidate rule; the draft, marked "Not active"; Approve\]
 
-Staff can also teach in their own words. The agent turns the feedback into a narrow decline rule,
+Staff can also teach in their own words. A model turns the feedback into a narrow decline rule,
 and it does nothing until a person approves it.
 
 ## 5. Off the map (3:45–4:00)
@@ -124,11 +124,16 @@ A message that leans on who it claims to be gets nothing: a fixed refusal that n
 and no person's time. And even if the check were fooled, the agent has no approve action.
 Authority lives in the system, not in the message.
 
-## 6. Close (4:00–4:20)
+## 6. Close (4:00–4:30)
 
 The usual rule: escalate when the agent fails, or when the action is risky. Mine: anything unknown
 goes to a person, and the agent learns from how people solved it, with a person approving every
 rule it proposes.
+
+Today it's identity verification. The desk itself knows nothing about KYC: the channels, the
+hand-off queue, the policy and the learning loop stay the same, and refunds or product questions
+plug in another business system with its own tools and policy. The agent takes over the support
+work that follows a known process; the decisions, like Rita's, stay with people.
 
 Build the desk for people first, then put the agent in the loop.
 
