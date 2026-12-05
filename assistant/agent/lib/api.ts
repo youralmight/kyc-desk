@@ -20,7 +20,9 @@ export type Conversation = {
   id: number; account_id: number | null; owner: string; handoff_reason: string | null;
   messages: { id: number; kind: "in" | "out" | "note" | "event"; author: string; text: string; has_attachment: boolean; created_at: string }[];
 };
-export type PlaybookRow = { system: string; pattern: string; looks_like: string; what_to_do: string; added_by: string };
+export type PolicySection = { code: string; title: string; body: string; system: string; updated_by: string; updated_at: string };
+export type HandoffRule = { code: string; when_text: string; why: string; say: "sentence" | "nothing" };
+export type Policy = { sections: PolicySection[]; handoffs: HandoffRule[] };
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -46,9 +48,10 @@ const kyc = (method: string, path: string, body?: unknown, timeoutMs?: number) =
   call<any>(process.env.KYC_URL, method, path, body, timeoutMs);
 
 export const getConversation = (id: number): Promise<Conversation> => desk("GET", `/api/conversations/${id}`);
-export const sendMessage = (id: number, text: string): Promise<{ id: number }> => desk("POST", `/api/conversations/${id}/messages`, { text });
+export const sendMessage = (id: number, text: string, cites: string[]): Promise<{ id: number }> =>
+  desk("POST", `/api/conversations/${id}/messages`, { text, cites });
 export const handOff = (id: number, reason: string, silent = false) => desk("POST", `/api/conversations/${id}/handoff`, { reason, silent });
-export const getPlaybook = (): Promise<PlaybookRow[]> => desk("GET", "/api/playbook");
+export const getPolicy = (): Promise<Policy> => desk("GET", "/api/policy");
 
 /** The open case, else the latest closed one, else null. */
 export async function getCase(accountId: number): Promise<Case | null> {
