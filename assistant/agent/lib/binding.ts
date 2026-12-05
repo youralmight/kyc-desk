@@ -6,5 +6,5 @@ export function binding(ctx: { channel: { metadata?: unknown } }): Binding {
   if (typeof m?.conversationId !== "number" || typeof m?.accountId !== "number") {
     throw new Error(`session is not bound to a conversation: ${JSON.stringify(m)}`);
   }
-  return { conversationId: m.conversationId, accountId: m.accountId };
+  return { conversationId: m.conversationId, accountId: m.accountId, messageId: typeof m.messageId === "number" ? m.messageId : undefined };
 }

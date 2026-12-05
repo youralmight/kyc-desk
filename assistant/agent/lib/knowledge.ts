@@ -48,7 +48,9 @@ export function caseForModel(c: Case | null) {
     latest_submission: latest && {
       doc_type: latest.doc_type, surname: latest.surname, given_names: latest.given_names, dob: latest.dob,
       expiry: latest.expiry, unreadable: latest.unreadable,
-      checks: latest.checks.map(({ check, code, evidence }) => ({ check, code, evidence })),
+      // Fraud checks are never shown to the model, not even that they exist (P-DISC-1).
+      checks: latest.checks.filter((k) => k.code !== "SUSPECTED_TAMPERING" && k.check !== "No tampering")
+        .map(({ check, code, evidence }) => ({ check, code, evidence })),
     },
   };
 }

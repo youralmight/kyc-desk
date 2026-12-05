@@ -1,10 +1,11 @@
 {
-  "_doc": "Scenarios run in order on a fresh local stack each (tests/run.mjs). A step is a customer message (say, optional image from demo-cards/) with an expected outcome, or a staff action. expect: fix = a message sent via KYC containing 'contains'; reply = an assistant reply whose cites include one of 'cites'; handoff = the conversation goes to a person with reason starting with 'code'; reviewer = the fixed 'with a reviewer' line.",
+  "_doc": "Scenarios run in order on a fresh local stack each (tests/run.mjs). A step is a customer message (say, optional image from demo-cards/) with an expected outcome, or a staff action. expect: fix = a message sent via KYC containing the given text; steps = the assistant's timeline lines, by prefix, in order; reply = an assistant reply whose cites include one of 'cites'; handoff = the conversation goes to a person with reason starting with 'code'; reviewer = the fixed 'with a reviewer' line.",
   "scenarios": [
     {
       "name": "demo path",
       "steps": [
-        { "say": "", "image": "demo-id-zhang-yi.png", "expect": { "fix": "Your document says ZHANG YI" } },
+        { "say": "", "image": "not-a-document.png", "expect": { "fix": "not an ID document", "steps": ["read document", "ran checks: NOT_ACCEPTED_TYPE", "requested fix"] } },
+        { "say": "", "image": "demo-id-zhang-yi.png", "expect": { "fix": "Your document says ZHANG YI", "steps": ["read document: DEMO identity card, ZHANG YI", "ran checks: NAME_MISMATCH", "requested fix"] } },
         { "say": "yes", "expect": { "handoff": "H-1" } },
         { "staff": "rename", "name": "Zhang Yi" },
         { "staff": "handback", "expect": { "reviewer": true } },

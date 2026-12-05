@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { getCase, getConversation, getPolicy, handOff, sendMessage } from "../lib/api";
+import { getCase, getConversation, getPolicy, handOff, sendMessage, step } from "../lib/api";
 import { binding } from "../lib/binding";
 import { watch } from "../lib/watcher";
 
@@ -19,6 +19,7 @@ export default defineTool({
     const last = [...conv.messages].reverse().find((m) => m.kind === "in");
     const verdict = await watch(policy, cites, text, last?.text ?? "", c);
     console.log(`[run c${b.conversationId}] watcher ${verdict.pass ? "pass" : "fail"} ${JSON.stringify(cites)} ${verdict.why}`);
+    await step(b.conversationId, verdict.pass ? `watcher passed the reply (${cites.join(", ")})` : `watcher rejected the draft: ${verdict.why}`);
     if (!verdict.pass) {
       await handOff(b.conversationId, `H-6: watcher: ${verdict.why}`);
       return { sent: false, handed_off: true, note: "The reply was not sent and a person has the conversation now. Stop: end with done." };

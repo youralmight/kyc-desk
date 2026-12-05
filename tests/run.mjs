@@ -66,12 +66,23 @@ async function step(s, n) {
   const cites = (m) => (m.meta ? JSON.parse(m.meta).cites ?? [] : []);
   const got = { out: out.map((m) => ({ author: m.author, text: m.text.slice(0, 160), cites: cites(m) })), owner: conv.owner, reason: conv.handoff_reason };
   const e = s.expect;
+  // Seconds from the customer's message to the first message the customer got back.
+  const inbound = since(before).find((m) => m.kind === 'in');
+  if (inbound && out[0]) got.seconds = Math.round((Date.parse(out[0].created_at) - Date.parse(inbound.created_at)) / 100) / 10;
+  // The assistant's step lines (staff-only events) must appear in this order.
+  const steps = since(before).filter((m) => m.kind === 'event' && m.author === 'assistant').map((m) => m.text);
+  if (e.steps) got.steps = steps;
+  const stepsOk = !e.steps || e.steps.every((p, i) => {
+    const at = steps.findIndex((t) => t.startsWith(p));
+    const prev = i ? steps.findIndex((t) => t.startsWith(e.steps[i - 1])) : -1;
+    return at > prev;
+  });
   let ok;
   if (e.fix) ok = out.some((m) => m.author.endsWith('via KYC') && m.text.includes(e.fix));
   else if (e.reviewer) ok = out.some((m) => m.author === 'assistant' && m.text.includes('with a reviewer'));
   else if (e.reply) ok = conv.owner === 'assistant' && out.some((m) => m.author === 'assistant' && cites(m).some((c) => e.reply.includes(c)));
   else if (e.handoff) ok = conv.owner === 'unassigned' && (conv.handoff_reason ?? '').startsWith(e.handoff);
-  return { ok, got };
+  return { ok: ok && stepsOk, got };
 }
 
 const only = process.argv[2];

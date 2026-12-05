@@ -1,7 +1,8 @@
 // Clients for the two systems the assistant operates in, with its own credentials.
 // The assistant has no state of its own: everything it knows comes from these calls.
 
-export type Binding = { conversationId: number; accountId: number };
+// messageId: the customer message that started this run (a document image is read from it).
+export type Binding = { conversationId: number; accountId: number; messageId?: number };
 
 export type Check = { check: string; code: string; evidence: string };
 export type Submission = {
@@ -52,6 +53,14 @@ export const sendMessage = (id: number, text: string, cites: string[]): Promise<
   desk("POST", `/api/conversations/${id}/messages`, { text, cites });
 export const handOff = (id: number, reason: string, silent = false) => desk("POST", `/api/conversations/${id}/handoff`, { reason, silent });
 export const getPolicy = (): Promise<Policy> => desk("GET", "/api/policy");
+/** One staff-only line in the conversation's timeline for an assistant step. A failure here never stops the run. */
+export async function step(conversationId: number, text: string): Promise<void> {
+  try {
+    await desk("POST", `/api/conversations/${conversationId}/events`, { text });
+  } catch (e) {
+    console.error(`[step c${conversationId}] could not record "${text}": ${e instanceof Error ? e.message : e}`);
+  }
+}
 
 /** The open case, else the latest closed one, else null. */
 export async function getCase(accountId: number): Promise<Case | null> {

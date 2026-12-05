@@ -2,15 +2,17 @@
 // owns, and when staff hand a conversation back. The answer comes when the work is done, so the
 // desk can hold the Keiki turn open meanwhile.
 //
-// Plain code decides everything that needs no judgement (unknown sender, hand-back, a document
-// image). The model checks text against the hand-off rules (input check), drafts replies (the
-// worker), and checks each draft against the cited policy before it is sent (the watcher, in
-// tools/reply.ts). Every path that cannot finish normally ends in a hand-off to a person.
+// Plain code decides what needs no judgement (unknown sender, hand-back, an image after a decision).
+// The model checks text against the hand-off rules (input check); the worker (eve) works the case
+// with its tools, a document image included (read_document, run_checks, then request_fix or a
+// reply); the watcher checks each drafted reply against the cited policy before it is sent
+// (tools/reply.ts). Every path that cannot finish normally ends in a hand-off to a person, and every
+// step leaves a staff-only line in the desk conversation.
 import { timingSafeEqual } from "node:crypto";
 import { generateText } from "ai";
 import { defineChannel, POST } from "eve/channels";
 import {
-  getCase, getConversation, getPolicy, handOff, openCase, readDocument, requestFix, runChecks, sendMessage,
+  getCase, getConversation, getPolicy, handOff, requestFix, sendMessage, step,
   type Binding, type Case, type Conversation,
 } from "../lib/api";
 import { caseForModel, handoffText, recentMessages } from "../lib/knowledge";
@@ -23,7 +25,6 @@ type From = (address: string) => any;
 const AGENT_TIMEOUT_MS = 120_000;
 const MAX_TOOL_CALLS = 6;
 const MAX_OUTPUT_TOKENS = 4_000;
-const KNOWN_CODES = new Set(["UNREADABLE", "NOT_ACCEPTED_TYPE", "EXPIRED", "NAME_MISMATCH", "DOB_MISMATCH", "SUSPECTED_TAMPERING"]);
 // Tools whose success means the customer got a message.
 const REPLYING_TOOLS = new Set(["reply", "request_document", "request_fix"]);
 const WITH_REVIEWER = "Thanks! Your verification is with a reviewer now. You'll hear from us here as soon as it's decided.";
@@ -41,40 +42,14 @@ function failingCodes(c: Case): string[] {
   return (c.submissions.at(-1)?.checks ?? []).map((k) => k.code).filter((code) => code !== "PASS");
 }
 
-/** A document image: read, check and explain in code; no model judgement beyond the vision read in kyc. */
-async function documentPath(conversationId: number, accountId: number, messageId: number, log: Log): Promise<boolean> {
-  let c = await openCase(accountId);
-  c = await readDocument(c.id, messageId);
-  c = await runChecks(c.id);
-  const codes = failingCodes(c);
-  log("checks", c.state, codes.join(",") || "all pass");
-  if (codes.includes("SUSPECTED_TAMPERING")) {
-    await handOff(conversationId, "H-5: suspected tampering", true);
-    return true;
-  }
-  const unknown = codes.filter((code) => !KNOWN_CODES.has(code));
-  if (unknown.length) {
-    await handOff(conversationId, `H-6: check result fits no reason code: ${unknown.join(", ")}`);
-    return true;
-  }
-  if (c.state === "awaiting_fix") {
-    await requestFix(c.id);
-    return false;
-  }
-  if (c.state === "ready_for_review") {
-    await sendMessage(conversationId, WITH_REVIEWER, ["CASE", "P-REV-1"]);
-    return false;
-  }
-  await handOff(conversationId, `H-6: case is ${c.state} after the checks`);
-  return true;
-}
-
 /** After staff hand a conversation back, say what the case state calls for. */
 async function handbackPath(conversationId: number, accountId: number, log: Log): Promise<boolean> {
   const c = await getCase(accountId);
   log("handback", c?.state ?? "no case");
-  if (c?.state === "awaiting_fix" && !failingCodes(c).includes("SUSPECTED_TAMPERING")) await requestFix(c.id);
-  else if (c?.state === "ready_for_review") await sendMessage(conversationId, WITH_REVIEWER, ["CASE", "P-REV-1"]);
+  if (c?.state === "awaiting_fix" && !failingCodes(c).includes("SUSPECTED_TAMPERING")) {
+    await requestFix(c.id);
+    await step(conversationId, "requested fix (handed back)");
+  } else if (c?.state === "ready_for_review") await sendMessage(conversationId, WITH_REVIEWER, ["CASE", "P-REV-1"]);
   // Other states need nothing said: the ask or the outcome was already sent.
   return false;
 }
@@ -113,15 +88,16 @@ async function inputCheck(conv: Conversation, c: Case | null, messageId: number,
   return { code: m[1].toUpperCase(), why: m[2].trim() };
 }
 
-/** A text message inside the pipeline: the eve agent answers it with its tools, under a watchdog. */
-async function agentPath(from: From, conv: Conversation, c: Case | null, b: Binding, messageId: number, log: Log): Promise<boolean> {
+/** A message inside the pipeline (text, or a document image): the eve agent works it with its tools, under a watchdog. */
+async function agentPath(from: From, conv: Conversation, c: Case | null, b: Binding, messageId: number, image: boolean, log: Log): Promise<boolean> {
   // A fresh session per run: the conversation lives in the desk, not in eve's memory, and message
   // ids start again at 1 after a demo reset.
   const source = from(`conv-${b.conversationId}-msg-${messageId}-${Date.now()}`);
   const data = { case: caseForModel(c), recent_messages: recentMessages(conv, messageId, 5) };
   const delivery = await source.send(
-    `<data>\n${JSON.stringify(data, null, 2)}\n</data>\nThe last entry of recent_messages is the customer's new message. Handle it according to your instructions.`,
-    { auth: null, state: b },
+    `<data>\n${JSON.stringify(data, null, 2)}\n</data>\nThe last entry of recent_messages is the customer's new message.${
+      image ? " It carries an image: a document submission. Work it as your instructions say for documents." : ""} Handle it according to your instructions.`,
+    { auth: null, state: { ...b, messageId } },
   );
 
   const abort = new AbortController();
@@ -166,6 +142,7 @@ async function agentPath(from: From, conv: Conversation, c: Case | null, b: Bind
 
   if (stop) {
     log("watchdog", stop);
+    await step(b.conversationId, `watchdog: ${stop}`);
     await source.cancel().catch(() => undefined);
   }
   // The worker's hand_off, or the watcher inside reply, may already have passed it to a person.
@@ -202,6 +179,7 @@ async function run(body: Body, from: From, log: Log): Promise<boolean> {
   if (msg.text.trim()) {
     const hit = await inputCheck(conv, c, msg.id, log);
     if (hit) {
+      await step(conv.id, `input check: ${hit.code} ${hit.why}`);
       await handOff(conv.id, `${hit.code}: ${hit.why}`, hit.code === "H-5");
       return true;
     }
@@ -212,10 +190,9 @@ async function run(body: Body, from: From, log: Log): Promise<boolean> {
       await handOff(conv.id, `H-6: document sent after case #${c.id} was ${c.state}`);
       return true;
     }
-    // An image on an open case (or with no case yet) is a document submission by definition.
-    return documentPath(b.conversationId, b.accountId, msg.id, log);
   }
-  return agentPath(from, conv, c, b, msg.id, log);
+  // An image on an open case (or with no case yet) is a document submission; eve works it with its tools.
+  return agentPath(from, conv, c, b, msg.id, msg.has_attachment, log);
 }
 
 export default defineChannel({
