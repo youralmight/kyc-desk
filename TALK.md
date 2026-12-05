@@ -1,7 +1,9 @@
 # Talk: "Unknown goes to a person" (4 minutes, with live demo)
 
-Speaker: Justice Zhang. Stage cues in [brackets]; the phone is mirrored on one side of the
-screen, the console on the other. Put the DEMO card images on the phone beforehand and send the files: a photo of a screen is itself a tampering sign in the playbook. Each agent reply takes a
+Speaker: Justice Zhang. Stage cues in [brackets]. "phone" means the Messages app on the MacBook
+(same iMessage account): its window on one side of the projected screen, the console on the
+other. Drag the DEMO card image files into Messages; never a photo of a screen, which is itself
+a tampering sign in the playbook. Each agent reply takes a
 few seconds; the lines after each phone cue are written to fill that wait. Have the night-before
 recording ready in another tab. Console font large enough for the back row. If running long,
 drop the playbook segment in section 5, never the close.
