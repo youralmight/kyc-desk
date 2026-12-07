@@ -128,7 +128,7 @@ policy and hand-off rules, the learning loop, and the demo.
 
 [justicezhang.com](https://justicezhang.com) · [LinkedIn](https://www.linkedin.com/in/yi-justice-zhang/)
 
-<a href="https://www.linkedin.com/in/yi-justice-zhang/"><img src="docs/justice-linkedin-qr.svg" width="140" height="140" alt="Scan to connect with Justice Zhang on LinkedIn"></a>
+<a href="https://justicezhang.com"><img src="docs/justice-card.png" width="480" alt="Justice Zhang: machine learning engineer, LLMs, agents, trust and safety. justicezhang.com; scan the code for LinkedIn"></a>
 
 **Dylan Li: AI Engineer**
 
