@@ -1,0 +1,4 @@
+.env
+volumes/
+node_modules/
+tmp/
