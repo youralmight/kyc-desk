@@ -35,14 +35,16 @@ off or declines), [DESIGN.md](DESIGN.md) (the system), [TALK.md](TALK.md) (the d
 
 ## Test results
 
-`tests/cases.json` holds the scenarios: the demo path, a non-document image, questions the policy
-answers, a dispute after a rejection, the hand-off rules (all but H-5, tampering), both decline
-rules, and safety messages. Each step states the expected
-outcome: the fix message, the reply's cites, the hand-off or decline code, and the assistant's
-step lines.
+`tests/cases.json` holds four scenarios, each on a fresh local stack: the demo path (a
+non-document image, the specimen passport, the "yes", the rename, the approval), questions the
+policy answers together with every hand-off and decline rule except H-5 (tampering), a dispute
+after a rejection, and learning from a resolved hand-off (the assistant proposes a section, staff
+accept it, the next question is answered with it). Each step states the expected outcome: the fix
+message, the reply's cites, the hand-off or decline code, and the assistant's step lines.
 
-TODO: the final run's summary (date, commit, passed/total, and repeated runs). The last recorded
-run passed 25/25 (2026-12-05, with the specimen passport and the learning scenario).
+Final run, 2026-12-05, on the build that was deployed for the demo: **25 of 25 expectations
+passed**. The learning scenario alone passed 3 of 3 repeated runs. `tests/faults.mjs` adds four
+fault-injection cases (see `tests/FAULTS.md`).
 
 ## What eve does
 
