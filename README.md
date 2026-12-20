@@ -19,19 +19,23 @@ shrinks.
 
 Read in this order: [PRINCIPLES.md](PRINCIPLES.md), [KNOWLEDGE.md](KNOWLEDGE.md) (the business),
 [POLICY.md](POLICY.md) and [HANDOFF.md](HANDOFF.md) (what the assistant may say, when it hands
-off or declines), [DESIGN.md](DESIGN.md) (the system), [TALK.md](TALK.md) (the demo video script).
+off or declines), [DESIGN.md](DESIGN.md) (the system), [TALK.md](TALK.md) (the script of the demo recording).
 
 ## Demo
 
-- **Video** (about 4 minutes, recorded on the real iMessage line; script in [TALK.md](TALK.md)):
-  TODO: video link.
+- **Video** (2:46): [youtu.be/td8UgfqnAOM](https://youtu.be/td8UgfqnAOM). Recorded on the real iMessage
+  line on 5 Dec 2026, following [TALK.md](TALK.md); the learning loop was recorded on a local test
+  stack on 19 Dec.
 - **Screenshots**:
-  - TODO: `docs/desk-timeline.png`: a desk conversation with the assistant's step lines ("read
-    document", "ran checks: NAME_MISMATCH", "requested fix") and the cites under a reply.
-  - TODO: `docs/kyc-case.png`: the kyc case page: the document beside its read fields, the check
-    table, the "name changed during this case" flag, Approve.
-  - TODO: `docs/policy.png`: the Policy page with a section the assistant proposed after a hand-off,
-    waiting for Sam to accept.
+  - The desk conversation after a hand-off: the assistant's step lines (handed off, proposed a
+    policy section, the watcher passed the reply) and the cite under its reply.
+    ![Desk conversation](docs/desk-timeline.png)
+  - The kyc case page after Rita approves: the document beside the account, and the "name changed
+    during this case" flag.
+    ![KYC case page](docs/kyc-case.png)
+  - The Policy page with a section the assistant proposed after a hand-off, waiting for Sam to
+    accept.
+    ![Policy page](docs/policy.png)
 
 ## Test results
 

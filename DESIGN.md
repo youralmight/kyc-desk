@@ -239,7 +239,7 @@ already proxies for `keiki-demo.justicezhang.com`; kyc publishes `127.0.0.1:2004
 gets a `location /kyc/` for it; the assistant publishes nothing. Both apps are public behind
 HTTP Basic auth. A demo reset: `docker compose down`, remove `volumes/desk`, `volumes/kyc` and
 `volumes/assistant` (root-owned: `docker run --rm -v $PWD/volumes:/v busybox rm -rf /v/desk
-/v/kyc /v/assistant`), `docker compose up -d`.
+/v/kyc /v/assistant`), `docker compose up -d`. The deployment on vps1 was taken down on 2026-12-20.
 
 ## Technical checks before building (step 2)
 
